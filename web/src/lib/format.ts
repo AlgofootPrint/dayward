@@ -16,8 +16,11 @@ export function exactAmount(value: bigint, token = XLM): string {
   return `${text} ${token === XLM ? "XLM" : short(token)}`;
 }
 
+/** Started as a test but named without "(test)". Names cannot be changed on-chain. The owner asked for it to be filed here. */
+const UNNAMED_TESTS = new Set([17]);
+
 /** Programs made by `npm run verify`, the Proof page or a test, by their label. */
-export const isTestRun = (p: Program | undefined) => !!p && /\((test|test program)\)\s*$/i.test(p.name);
+export const isTestRun = (p: Program | undefined) => !!p && (UNNAMED_TESTS.has(p.id) || /\((test|test program)\)\s*$/i.test(p.name));
 
 export function parseAmount(text: string): bigint {
   const clean = text.trim().replaceAll(",", "");

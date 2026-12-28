@@ -250,6 +250,8 @@ contract tests opens a seal made by the SDK, using a real drand signature.
 - Testnet only, and not audited.
 - Programs named "(demo)", "(test)" or "(test program)" are fictional. Their transactions
   are real testnet transactions. Anyone can start other programs, and we do not check them.
+- The app lists test programs separately, under "Show test runs". Program 17 is one of them, at its
+  owner's request, although its name does not say so.
 - Browser flows were tested with the built-in test account. Starting a program, filing a report
   and acknowledging it also work with the Varial wallet (formerly Freighter). Other wallets are
   connected through Stellar Wallets Kit but have not been tested.
