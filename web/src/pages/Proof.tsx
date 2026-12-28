@@ -2,13 +2,11 @@ import { useEffect, useRef, useState } from "react";
 import { explorer, runDispute, type Step } from "dayward";
 import { TxLink } from "../lib/action.tsx";
 import { network, refresh, useNow } from "../lib/chain.ts";
-import { setLight } from "../lib/motion.ts";
 
 const WHO = { team: "Team", researcher: "Researcher", reviewer: "Reviewer", anyone: "Anyone" } as const;
 const REPO = "https://github.com/AlgofootPrint/dayward";
 
 export function Proof() {
-  useEffect(() => setLight("day"), []);
   return (
     <div className="page">
       <h1>Check it yourself</h1>

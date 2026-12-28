@@ -10,7 +10,6 @@ import { Proof } from "./pages/Proof.tsx";
 import { ReportPage } from "./pages/Report.tsx";
 import { Reports } from "./pages/Reports.tsx";
 import { Shell } from "./ui/Shell.tsx";
-import { setLight } from "./lib/motion.ts";
 
 function route(path: string) {
   const [section, id] = path.split("/").filter(Boolean);
@@ -28,7 +27,6 @@ function route(path: string) {
 }
 
 function NotFound() {
-  useEffect(() => setLight("day"), []);
   return (
     <div className="page narrow">
       <h1>There is nothing at this address</h1>

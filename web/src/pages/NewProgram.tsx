@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { nativeToken, newTeamKey } from "dayward";
 import { Connect } from "../ui/Shell.tsx";
 import { Field } from "../ui/Bits.tsx";
@@ -6,7 +6,6 @@ import { useAccount } from "../lib/account.ts";
 import { useAction } from "../lib/action.tsx";
 import { network } from "../lib/chain.ts";
 import { parseAmount, SEVERITIES } from "../lib/format.ts";
-import { setLight } from "../lib/motion.ts";
 import { navigate } from "../lib/router.ts";
 import { saveVault, toHex } from "../lib/vault.ts";
 
@@ -26,7 +25,6 @@ export function NewProgram() {
   const [silence, setSilence] = useState("5");
   const [stake, setStake] = useState("1");
   const [reviewer, setReviewer] = useState("");
-  useEffect(() => setLight("day"), []);
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();

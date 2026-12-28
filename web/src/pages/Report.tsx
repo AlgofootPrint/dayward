@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import {
   CHAIN,
   decryptReport,
@@ -20,7 +20,6 @@ import { useAccount } from "../lib/account.ts";
 import { useAction } from "../lib/action.tsx";
 import { network, reader, useChain, useLoad, useNow } from "../lib/chain.ts";
 import { amount, clock, nextDeadline, REASONS, SEVERITIES, short, when, whenExact } from "../lib/format.ts";
-import { setLight } from "../lib/motion.ts";
 import { toHex, useVault } from "../lib/vault.ts";
 
 export function ReportPage({ id }: { id: number }) {
@@ -53,18 +52,9 @@ function Loaded({ report: r, program: p, seal }: { report: Report; program: Prog
   const opensAt = Number(r.opens_at);
   const due = now > opensAt + 1;
   const pub = usePublicText(r, seal, due);
-  const sealEl = useRef<HTMLDivElement>(null);
   const isPublic = pub.data !== undefined;
   const latest = useRef({ r, isPublic });
   latest.current = { r, isPublic };
-
-  // Night until the text is really readable, then day.
-  useEffect(() => {
-    if (!isPublic) return setLight("night");
-    const delay = document.documentElement.dataset.light === "night" && due ? 900 : 0;
-    const timer = setTimeout(() => setLight("day", sealEl.current), delay);
-    return () => clearTimeout(timer);
-  }, [isPublic]);
 
   const team = useMemo(() => {
     if (!seal || !vault) return undefined;
@@ -101,7 +91,7 @@ function Loaded({ report: r, program: p, seal }: { report: Report; program: Prog
             </div>
           )}
         </div>
-        <div ref={sealEl}><BigSeal bytes={bytes} progress={progress} /></div>
+        <div><BigSeal bytes={bytes} progress={progress} /></div>
       </div>
 
       <div className="report-body">

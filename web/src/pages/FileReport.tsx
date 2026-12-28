@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { roundAt, sealReport, timeOfRound } from "dayward";
 import { Connect } from "../ui/Shell.tsx";
 import { Choice, Field } from "../ui/Bits.tsx";
@@ -7,7 +7,6 @@ import { useAccount } from "../lib/account.ts";
 import { useAction } from "../lib/action.tsx";
 import { useChain, useNow } from "../lib/chain.ts";
 import { amount, SEVERITIES, span, when } from "../lib/format.ts";
-import { setLight } from "../lib/motion.ts";
 import { navigate } from "../lib/router.ts";
 
 /** Room for signing and confirmation before the embargo check runs on-chain. */
@@ -25,7 +24,6 @@ export function FileReport({ program: preset }: { program?: number }) {
   const [body, setBody] = useState("");
   const [notes, setNotes] = useState("");
   const [extra, setExtra] = useState<number>(0);
-  useEffect(() => setLight("night"), []);
 
   // Until someone picks, suggest the program that can pay the most.
   const richest = programs.reduce<number>((best, x) => (x.pool > (programs[best]?.pool ?? -1n) ? x.id : best), 0);

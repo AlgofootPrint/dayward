@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { findingLeaf, merkle, randomBytes, type Program } from "dayward";
 import { Field, ReportTable } from "../ui/Bits.tsx";
 import { Record } from "../ui/Record.tsx";
@@ -6,7 +6,6 @@ import { useAccount } from "../lib/account.ts";
 import { useAction } from "../lib/action.tsx";
 import { reader, useChain, useLoad, useNow } from "../lib/chain.ts";
 import { amount, parseAmount, SEVERITIES, short, span, when } from "../lib/format.ts";
-import { setLight } from "../lib/motion.ts";
 import { addFindings, exportVault, importVault, toHex, useVault } from "../lib/vault.ts";
 
 export function ProgramPage({ id }: { id: number }) {
@@ -14,7 +13,6 @@ export function ProgramPage({ id }: { id: number }) {
   const account = useAccount();
   const p = programs[id];
   const now = useNow(5000);
-  useEffect(() => setLight("day"), []);
   const logs = useLoad(p ? `${id}:${p.logs}` : null, () => reader.logs(id));
   if (!p) return <div className="page"><h1>{loaded ? "There is no such program" : "Reading the ledger…"}</h1></div>;
   const own = account?.signer.address === p.owner;

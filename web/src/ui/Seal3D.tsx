@@ -140,8 +140,8 @@ export default function Seal3D({
     const pointer = { x: 0, y: 0 };
     const onMove = (e: PointerEvent) => {
       const box = el.getBoundingClientRect();
-      pointer.x = ((e.clientX - box.left) / box.width - 0.5) * 2;
-      pointer.y = ((e.clientY - box.top) / box.height - 0.5) * 2;
+      pointer.x = THREE.MathUtils.clamp(((e.clientX - box.left) / box.width - 0.5) * 2, -1, 1);
+      pointer.y = THREE.MathUtils.clamp(((e.clientY - box.top) / box.height - 0.5) * 2, -1, 1);
     };
     if (!still) addEventListener("pointermove", onMove, { passive: true });
 

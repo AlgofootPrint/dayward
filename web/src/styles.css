@@ -1,4 +1,4 @@
-/* Night means sealed. Day means public. Everything else follows from that. */
+/* White throughout. Sealed is narrow type and closed rings; public is wide type and light. */
 :root {
   --sun: #ff6a2b;
   --font-display: "Anybody Variable", "Arial Narrow", sans-serif;
@@ -7,24 +7,11 @@
   --quick: 160ms cubic-bezier(0.2, 0, 0, 1);
   --state: 280ms cubic-bezier(0.2, 0, 0, 1);
   --edge: clamp(1.25rem, 5vw, 5rem);
-}
-[data-light="night"] {
-  color-scheme: dark;
-  --ground: #0b0e17;
-  --raised: #141926;
-  --line: #2a3142;
-  --text: #edf1f6;
-  --soft: #9ca7ba;
-  --link: #ff8d5c;
-  --good: #4fd1a0;
-  --bad: #ff8189;
-  --cipher: #7c89a3;
-}
-[data-light="day"] {
   color-scheme: light;
-  --ground: #f1f4f6;
-  --raised: #ffffff;
-  --line: #ccd4dc;
+  --ground: #ffffff;
+  --raised: #f5f7f9;
+  --line: #d5dce3;
+  --field: #84909f;
   --text: #0e131e;
   --soft: #546072;
   --link: #b43a07;
@@ -51,7 +38,7 @@ h3 { font-size: 1.125rem; font-weight: 650; line-height: 1.3; }
 p { max-width: 62ch; text-wrap: pretty; }
 a { color: var(--link); text-underline-offset: 0.2em; text-decoration-thickness: 1px; }
 a:hover { text-decoration-thickness: 2px; }
-:focus-visible { outline: 3px solid var(--sun); outline-offset: 3px; border-radius: 4px; }
+:focus-visible { outline: 3px solid var(--text); outline-offset: 3px; border-radius: 4px; }
 ::selection { background: var(--sun); color: #0b0e17; }
 
 .muted, .hint { color: var(--soft); }
@@ -85,11 +72,11 @@ a:hover { text-decoration-thickness: 2px; }
 
 input:not([type="radio"]), select, textarea {
   width: 100%; min-height: 3rem; padding: 0.7rem 0.875rem;
-  border: 1px solid var(--line); border-radius: 0.625rem;
-  background: var(--raised); color: var(--text); font: inherit;
+  border: 1px solid var(--field); border-radius: 0.625rem;
+  background: var(--ground); color: var(--text); font: inherit;
   transition: border-color var(--quick);
 }
-input:hover, select:hover, textarea:hover { border-color: var(--soft); }
+input:hover, select:hover, textarea:hover { border-color: var(--text); }
 textarea { resize: vertical; line-height: 1.5; }
 .field { display: grid; gap: 0.4rem; min-width: 0; }
 .field label, legend { font-weight: 620; }
@@ -111,7 +98,7 @@ legend { padding: 0; margin-bottom: 0.5rem; }
 }
 .choice label:hover span { border-color: var(--soft); }
 .choice input:checked + span { background: var(--text); border-color: var(--text); color: var(--ground); }
-.choice input:focus-visible + span { outline: 3px solid var(--sun); outline-offset: 3px; }
+.choice input:focus-visible + span { outline: 3px solid var(--text); outline-offset: 3px; }
 
 /* ---- Frame ---- */
 .top {
@@ -129,7 +116,7 @@ legend { padding: 0; margin-bottom: 0.5rem; }
 .popover {
   position: absolute; right: 0; top: calc(100% + 0.5rem); width: min(21rem, calc(100vw - 2.5rem));
   padding: 1.25rem; display: grid; gap: 0.75rem; justify-items: start;
-  background: var(--raised); border: 1px solid var(--line); border-radius: 0.875rem;
+  background: var(--ground); border: 1px solid var(--line); border-radius: 0.875rem;
   box-shadow: 0 18px 40px rgb(5 8 16 / 0.28);
 }
 .connect { display: grid; gap: 0.75rem; justify-items: stretch; width: 100%; }
@@ -279,14 +266,6 @@ details > summary { cursor: pointer; font-weight: 620; padding: 0.6rem 0; }
 .steps .pending { color: var(--soft); }
 @keyframes arrive { from { opacity: 0; transform: translateY(6px); } }
 .page ul { padding-left: 1.2rem; display: grid; gap: 0.6rem; max-width: 62ch; }
-
-/* ---- The change from night to day ---- */
-.sweeping::view-transition-old(root) { animation: none; }
-.sweeping::view-transition-new(root) { animation: sweep 1100ms cubic-bezier(0.4, 0, 0.1, 1); mix-blend-mode: normal; }
-@keyframes sweep {
-  from { clip-path: circle(0 at var(--sweep-x) var(--sweep-y)); }
-  to { clip-path: circle(150vmax at var(--sweep-x) var(--sweep-y)); }
-}
 
 @media (max-width: 60rem) {
   .hero, .split, .filing, .report-head, .report-body { grid-template-columns: minmax(0, 1fr); }

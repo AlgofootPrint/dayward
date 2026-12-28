@@ -1,13 +1,10 @@
-import { useEffect } from "react";
 import { useChain, useNow } from "../lib/chain.ts";
 import { amount, span } from "../lib/format.ts";
-import { setLight } from "../lib/motion.ts";
 import { recordLine } from "../ui/Record.tsx";
 
 export function Programs() {
   const { programs, reports, loaded } = useChain();
   const now = useNow(5000);
-  useEffect(() => setLight("day"), []);
   return (
     <div className="page">
       <div className="section-head">

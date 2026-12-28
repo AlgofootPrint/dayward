@@ -1,14 +1,12 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import type { Report } from "dayward";
 import { BigSeal, Countdown, progressOf, ReportTable, sealBytes } from "../ui/Bits.tsx";
 import { useChain } from "../lib/chain.ts";
-import { setLight } from "../lib/motion.ts";
 
 const PLACEHOLDER = sealBytes({ id: 7, round: 35_213_883n, filed_at: 1_798_000_000n });
 
 export function Home() {
   const { programs, reports, loaded } = useChain();
-  useEffect(() => setLight("night"), []);
   const next = useMemo(() => {
     const sealed = reports.filter((r) => Number(r.opens_at) > Date.now() / 1000);
     return sealed.sort((a, b) => Number(a.opens_at - b.opens_at))[0];
