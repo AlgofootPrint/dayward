@@ -1,6 +1,18 @@
+<div align="center">
+
+<img src="web/public/favicon.svg" alt="" width="88">
+
 # Dayward
 
 **Bug reports with a deadline nobody can move.**
+
+[Live site](https://dayward-two.vercel.app) · [Watch a dispute](https://dayward-two.vercel.app/proof) · [Contract](https://stellar.expert/explorer/testnet/contract/CBZOFSNBGGRNZKOKPKBBY7RTYI76IIUJGTBF7IP5JETGKSVTIBW24LV6) · [How to run](#how-to-run)
+
+[![CI](https://github.com/AlgofootPrint/dayward/actions/workflows/ci.yml/badge.svg)](https://github.com/AlgofootPrint/dayward/actions/workflows/ci.yml) [![Stellar testnet](https://img.shields.io/badge/Stellar-testnet-0b0e17)](https://stellar.expert/explorer/testnet/contract/CBZOFSNBGGRNZKOKPKBBY7RTYI76IIUJGTBF7IP5JETGKSVTIBW24LV6) [![Licence: MIT](https://img.shields.io/badge/licence-MIT-0b0e17)](LICENSE)
+
+<a href="https://dayward-two.vercel.app"><img src="docs/home.webp" alt="Dayward's home page, with a countdown to the next sealed report" width="900"></a>
+
+</div>
 
 A researcher reports a vulnerability. The team reads it straight away. Everyone else
 can read it on a date fixed when it was filed, and nobody can move that date: not the
@@ -15,14 +27,37 @@ Two things keep the team's answer honest:
   team refuses a report, pays a lower tier or never answers, the money stays held while the
   researcher appeals, and the reviewer can order payment.
 
-Naming a reviewer is optional, and researchers see whether a program has one before they
-file. Every program page also shows how many reports the team paid, refused or ignored.
+> [!NOTE]
+> Works end to end on Stellar testnet. It has not been audited, so do not use it with real money.
 
-- **Try it:** <https://dayward-two.vercel.app>. No wallet needed.
-- **Contract (Stellar testnet):** [`CBZOFSNBGGRNZKOKPKBBY7RTYI76IIUJGTBF7IP5JETGKSVTIBW24LV6`](https://stellar.expert/explorer/testnet/contract/CBZOFSNBGGRNZKOKPKBBY7RTYI76IIUJGTBF7IP5JETGKSVTIBW24LV6)
-- **Deployed in:** [`0a2f0b94…`](https://stellar.expert/explorer/testnet/tx/0a2f0b943ae01dcbfc5a18e0887a66405451c3d87f711e16403ce02dc30c0fe9)
-- **Wasm SHA-256:** `32ba7c2d8c38c8e4ec1eb01df312b5480722a8b93eaeb3ce0e06f24b1d164575`
-- **Status:** works end to end on testnet. Not audited. Do not use it with real money.
+## See it work
+
+**A team tries to get out of paying, and the contract says no.** The
+[Proof page](https://dayward-two.vercel.app/proof) plays this dispute live in about two minutes,
+with a link to every transaction. You do not need a wallet.
+
+<img src="docs/dispute.webp" alt="Dispute steps: withdrawing the bounty, backdating a finding, opening early and using a wrong key are all refused" width="900">
+
+**After the deadline, anyone can read the report.** This
+[demo report](https://dayward-two.vercel.app/reports/4) was refused by its team. The researcher
+appealed, and the reviewer ordered payment.
+
+<img src="docs/report.webp" alt="An opened report, marked as overruled and paid, with 400 XLM paid to the researcher" width="900">
+
+**Every team has a record it cannot edit.** It is counted from the ledger, and researchers see it
+before they file.
+
+<img src="docs/record.webp" alt="A program page showing how many reports the team paid, refused, called duplicates or ignored" width="900">
+
+<details>
+<summary><b>On a phone</b></summary>
+<br>
+<img src="docs/phone.webp" alt="The home page, an opened report and the filing form on a phone" width="900">
+</details>
+
+## Contents
+
+[Who it is for](#who-it-is-for) · [How it compares](#how-it-compares) · [How to run](#how-to-run) · [How it works](#how-it-works) · [Deployment](#deployment) · [What is where](#what-is-where) · [Limits](#limits) · [What is unfinished](#what-is-unfinished)
 
 ## Who it is for
 
@@ -56,13 +91,15 @@ You need [Node](https://nodejs.org) 22.18 or newer. There are no keys, accounts 
 environment variables to set up.
 
 ```sh
+git clone https://github.com/AlgofootPrint/dayward.git
+cd dayward
 npm install
 npm start
 ```
 
 Open <http://localhost:5173>. "Create a free test account" gives you a funded testnet
-account in the browser, so you do not need a wallet. A Stellar wallet set to testnet
-should work too, but see [what is unfinished](#what-is-unfinished).
+account in the browser, so you do not need a wallet. The Varial wallet
+(formerly Freighter) works too, set to testnet.
 
 To see the whole thing work without clicking, run a real dispute from the terminal:
 
@@ -163,6 +200,14 @@ could have kept a researcher from filing. Reports are now stored under a hash of
 author and seal, and the index that gives them numbers never changes size. See `file` in
 [`contract/src/lib.rs`](contract/src/lib.rs).
 
+## Deployment
+
+| | Stellar testnet |
+| --- | --- |
+| Contract | [`CBZOFSNBGGRNZKOKPKBBY7RTYI76IIUJGTBF7IP5JETGKSVTIBW24LV6`](https://stellar.expert/explorer/testnet/contract/CBZOFSNBGGRNZKOKPKBBY7RTYI76IIUJGTBF7IP5JETGKSVTIBW24LV6) |
+| Deployed in | [`0a2f0b94…`](https://stellar.expert/explorer/testnet/tx/0a2f0b943ae01dcbfc5a18e0887a66405451c3d87f711e16403ce02dc30c0fe9) |
+| Wasm SHA-256 | `32ba7c2d8c38c8e4ec1eb01df312b5480722a8b93eaeb3ce0e06f24b1d164575` |
+
 ## What is where
 
 | Folder | Contents |
@@ -204,7 +249,7 @@ contract tests opens a seal made by the SDK, using a real drand signature.
 
 - Testnet only, and not audited.
 - Programs named "(demo)", "(test)" or "(test program)" are fictional. Their transactions
-  are real testnet transactions.
+  are real testnet transactions. Anyone can start other programs, and we do not check them.
 - Browser flows were tested with the built-in test account. Starting a program, filing a report
   and acknowledging it also work with the Varial wallet (formerly Freighter). Other wallets are
   connected through Stellar Wallets Kit but have not been tested.

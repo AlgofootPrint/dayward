@@ -166,7 +166,7 @@ function Horizon({ reports, programs }: { reports: Report[]; programs: Program[]
           );
         })}
       </ol>
-      <p className="hint">Fictional demo reports, sealed for real. The public cannot open them before these dates.</p>
+      <p className="hint">Every report here is really sealed: the public cannot open it before its date. Programs marked “demo” are fictional.</p>
     </section>
   );
 }
