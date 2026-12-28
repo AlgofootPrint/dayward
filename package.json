@@ -1,0 +1,14 @@
+{
+  "name": "dayward-repo",
+  "private": true,
+  "type": "module",
+  "workspaces": ["sdk", "web"],
+  "engines": { "node": ">=22.18" },
+  "scripts": {
+    "start": "npm run dev -w web",
+    "build": "npm run typecheck && npm run build -w web",
+    "typecheck": "tsc -p sdk && tsc -p web",
+    "test": "npm test -w sdk",
+    "verify": "node sdk/scripts/verify.ts"
+  }
+}
