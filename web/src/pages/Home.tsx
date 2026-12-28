@@ -22,8 +22,8 @@ export function Home() {
         <div className="hero-copy">
           <h1>Bug reports with a deadline nobody can move</h1>
           <p className="lede">
-            The team reads your report today. Everyone reads it on the deadline. And if the team
-            says it already knew, it has to prove it or pay.
+            The team reads your report today. Everyone else reads it on a date fixed when you file,
+            whatever the team says about it.
           </p>
           <div className="actions">
             <a className="button" href="/file">File a report</a>
@@ -38,6 +38,30 @@ export function Home() {
             </a>
           )}
         </div>
+      </section>
+
+      <section className="band split">
+        <div>
+          <h2>The report comes out either way</h2>
+          <p>
+            A team can decline a report, stall it or ignore it. It cannot keep the report from
+            being read.
+          </p>
+        </div>
+        <ol className="tests">
+          <li>
+            <h3>The public cannot open it early</h3>
+            <p>The key does not exist yet. A public network called drand publishes it on the date you chose.</p>
+          </li>
+          <li>
+            <h3>Nobody can hold it back</h3>
+            <p>The sealed report is already on the ledger. Once the key is out, anyone can open it.</p>
+          </li>
+          <li>
+            <h3>Nobody can change the rules</h3>
+            <p>The contract has no owner and cannot be updated, not even by us.</p>
+          </li>
+        </ol>
       </section>
 
       <section className="band split">
@@ -89,27 +113,27 @@ const OUTCOMES = {
   decline: {
     label: "Declines it",
     steps: ["Filed. Bounty held.", "Declined, with a reason.", "Report becomes public. Hold released.", ""],
-    result: "No payment is forced, because a contract cannot judge a bug. But the refusal and the report are published side by side, and the team can still accept.",
+    result: "Declining costs the team nothing, because a contract cannot judge a bug. But the refusal is published with the report, and it stays on the team's record.",
   },
   duplicate: {
     label: "Says it already knew",
     steps: ["Filed. Bounty held.", "Older log entry cited.", "Report becomes public.", "Prior finding published, or bounty paid."],
-    result: "If the finding is published and matches the log, the team keeps the money. If not, the researcher gets the full bounty.",
+    result: "If the team publishes the finding, it keeps the money. If not, the researcher gets the full bounty. The contract cannot tell whether the two bugs match, so both texts are shown together.",
   },
   silence: {
     label: "Says nothing",
     steps: ["Filed. Bounty held.", "Time runs out. Silence fee paid.", "Report becomes public.", ""],
-    result: "Anyone can trigger the silence fee once the response time is over. The team set that fee itself when it started the program.",
+    result: "The researcher gets a small fee that the team set when it started the program. The missed deadline stays on the team's record.",
   },
 } as const;
 const STAGES = ["Day 0", "Response due", "Deadline", "Proof due"];
 
 function Outcomes() {
-  const [pick, setPick] = useState<keyof typeof OUTCOMES>("duplicate");
+  const [pick, setPick] = useState<keyof typeof OUTCOMES>("decline");
   const current = OUTCOMES[pick];
   return (
     <section className="band">
-      <h2>Whatever the team does, there is an answer</h2>
+      <h2>What each answer costs the team</h2>
       <div className="tabs" role="group" aria-label="What the team does">
         {Object.entries(OUTCOMES).map(([key, o]) => (
           <button key={key} aria-pressed={key === pick} onClick={() => setPick(key as typeof pick)}>{o.label}</button>

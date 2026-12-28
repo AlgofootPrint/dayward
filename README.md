@@ -6,7 +6,11 @@ A researcher reports a vulnerability. The team reads it straight away. Everyone 
 can read it on a date fixed when it was filed, and nobody can move that date: not the
 team, not the researcher, not us.
 
-If the team answers "thanks, we already knew about this", it has to prove it. It must
+Teams can still decline or ignore a report, and declining costs them nothing. What they
+cannot do is keep the report from coming out, or hide how they answered: every program
+page shows how many reports the team paid, declined, proved to be duplicates or ignored.
+
+One answer has to be backed up. If the team says "thanks, we already knew about this", it must
 point to an entry in its findings log that is older than the report, then publish that
 finding after the deadline. If it does not, the contract pays the full bounty.
 
@@ -49,7 +53,7 @@ with a link. The command fails if any cheat gets through.
 Tests run offline:
 
 ```sh
-npm test                      # SDK: 13 tests
+npm test                      # SDK: 17 tests
 cd contract && cargo test     # contract: 26 tests, needs Rust
 ```
 
@@ -129,8 +133,10 @@ contract tests opens a seal made by the SDK, using a real drand signature.
 - **It does not judge bugs.** The contract cannot tell whether a bug is real, or whether
   two findings are the same. A team could cite an old, unrelated finding and publish it.
   Both texts are then public, side by side, for people to judge.
-- **A team can decline unfairly.** It costs the team nothing on-chain. The report and the
-  stated reason become public.
+- **A team can avoid paying.** Declining is free, and ignoring a report costs only the silence
+  fee. Both become public and count on the team's record. That is pressure, not a guarantee.
+- **A record can be padded.** A team could file reports to itself, or start a new program to
+  get a clean record. The reports behind the numbers are public so people can check.
 - **The team can leak a report early.** The seal only stops everyone else.
 - **Severity is the researcher's claim.** It sets how much is held. A team that accepts can
   choose another tier.

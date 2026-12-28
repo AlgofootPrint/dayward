@@ -1,10 +1,12 @@
 import { useEffect } from "react";
-import { useChain } from "../lib/chain.ts";
+import { useChain, useNow } from "../lib/chain.ts";
 import { amount, span } from "../lib/format.ts";
 import { setLight } from "../lib/motion.ts";
+import { recordLine } from "../ui/Record.tsx";
 
 export function Programs() {
-  const { programs, loaded } = useChain();
+  const { programs, reports, loaded } = useChain();
+  const now = useNow(5000);
   useEffect(() => setLight("day"), []);
   return (
     <div className="page">
@@ -17,7 +19,7 @@ export function Programs() {
       {loaded && !programs.length && <p className="muted">No programs yet.</p>}
       <div className="rows programs">
         {programs.length > 0 && (
-          <div className="row head"><span>Program</span><span>Critical bounty</span><span>Available</span><span>Embargo</span><span>Findings logged</span></div>
+          <div className="row head"><span>Program</span><span>Critical bounty</span><span>Available</span><span>Embargo</span><span>Record</span></div>
         )}
         {programs.map((p) => (
           <a className="row" key={p.id} href={`/programs/${p.id}`}>
@@ -25,7 +27,7 @@ export function Programs() {
             <span className="num">{amount(p.policy.tiers[3]!, p.token)}</span>
             <span className="num">{amount(p.pool, p.token)}</span>
             <span className="num">{span(p.policy.window)}</span>
-            <span className="num">{p.logs}</span>
+            <span className="num">{recordLine(p, reports, now)}</span>
           </a>
         ))}
       </div>

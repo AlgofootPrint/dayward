@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { roundAt, sealReport, timeOfRound } from "dayward";
 import { Connect } from "../ui/Shell.tsx";
 import { Choice, Field } from "../ui/Bits.tsx";
+import { recordLine } from "../ui/Record.tsx";
 import { useAccount } from "../lib/account.ts";
 import { useAction } from "../lib/action.tsx";
 import { useChain, useNow } from "../lib/chain.ts";
@@ -15,7 +16,7 @@ const EXTRA = [[0, "As soon as allowed"], [7 * 86400, "One week later"], [30 * 8
 
 export function FileReport({ program: preset }: { program?: number }) {
   const account = useAccount();
-  const { programs, loaded } = useChain();
+  const { programs, reports, loaded } = useChain();
   const action = useAction();
   const now = useNow();
   const [chosen, setChosen] = useState<number | undefined>(preset);
@@ -91,6 +92,7 @@ export function FileReport({ program: preset }: { program?: number }) {
             <div><dt>Bounty held for you</dt><dd>{amount(tier < p.pool ? tier : p.pool, p.token)}</dd></div>
             <div><dt>Your deposit</dt><dd>{amount(p.policy.stake, p.token)}</dd></div>
             <div><dt>Team must respond in</dt><dd>{span(p.policy.ack)}</dd></div>
+            <div><dt>Team's record</dt><dd><a href={`/programs/${p.id}`}>{recordLine(p, reports, now)}</a></dd></div>
           </dl>
           {p.pool < tier && <p className="warn">The pool does not cover a full {SEVERITIES[severity]!.toLowerCase()} bounty right now. You can still file.</p>}
           {account ? <button className="button" disabled={action.busy}>Seal and file</button> : <Connect />}

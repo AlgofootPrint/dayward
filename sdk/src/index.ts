@@ -4,6 +4,7 @@ export * from "./drand.ts";
 export * from "./findings.ts";
 export * from "./lifecycle.ts";
 export * from "./network.ts";
+export * from "./record.ts";
 export {
   decryptReport,
   newTeamKey,

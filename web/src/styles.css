@@ -218,6 +218,21 @@ table.plain { width: 100%; border-collapse: collapse; }
 .warn { color: var(--link); }
 .action-status:empty { display: none; }
 
+/* ---- A team's record ---- */
+.record-bar { display: flex; gap: 3px; height: 1.5rem; }
+.record-bar span { flex: 1 1 0; min-width: 0.5rem; }
+.record .paid { background: var(--good); }
+.record .unproven { background: repeating-linear-gradient(135deg, var(--good) 0 5px, transparent 5px 9px); }
+.record .proven { background: var(--soft); }
+.record .declined { background: var(--sun); }
+.record .ignored { background: var(--bad); }
+.record-key { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: 1rem 2rem; }
+.record-key div { display: flex; flex-direction: column; gap: 0.15rem; }
+.record-key dt { display: flex; align-items: baseline; gap: 0.5rem; }
+.record-key i { flex: none; width: 0.75rem; height: 0.75rem; }
+.record-key dd { font: 700 1.75rem/1.1 var(--font-display); font-variant-numeric: tabular-nums; }
+.record-key .none { color: var(--soft); }
+
 /* ---- Filing ---- */
 .filing { grid-template-columns: minmax(0, 1.6fr) minmax(17rem, 1fr); gap: 2.5rem clamp(2rem, 5vw, 5rem); align-items: start; }
 .filing > div { display: grid; gap: 1.5rem; }
@@ -291,6 +306,9 @@ details > summary { cursor: pointer; font-weight: 620; padding: 0.6rem 0; }
   .row, .programs .row { grid-template-columns: 1fr auto; gap: 0.35rem 1rem; }
   .row.head { display: none; }
   .row > :first-child { grid-column: 1 / -1; }
+  .record-key { gap: 0; }
+  .record-key div { flex-direction: row; justify-content: space-between; align-items: center; padding: 0.6rem 0; border-top: 1px solid var(--line); }
+  .record-key dd { font-size: 1.25rem; }
   .history li, .evidence dl > div { grid-template-columns: 1fr; gap: 0; }
   .steps li { grid-template-columns: minmax(0, 1fr) auto; }
   .steps li > div { grid-column: 1 / -1; grid-row: 2; }

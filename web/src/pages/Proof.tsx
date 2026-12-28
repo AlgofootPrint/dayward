@@ -41,6 +41,7 @@ export function Proof() {
         <section>
           <h2>What it does not do</h2>
           <ul>
+            <li>It does not force a payment when a team declines. That costs the team nothing, but the refusal is public and counts on its record.</li>
             <li>It does not judge whether a bug is real, or whether two findings are the same. It makes both texts public so people can.</li>
             <li>A team can still read a report and quietly fix the bug. The report comes out anyway.</li>
             <li>If drand stopped for good, sealed reports would stay sealed to the public.</li>
