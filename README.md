@@ -18,6 +18,7 @@ Two things keep the team's answer honest:
 Naming a reviewer is optional, and researchers see whether a program has one before they
 file. Every program page also shows how many reports the team paid, refused or ignored.
 
+- **Try it:** <https://dayward-two.vercel.app>. No wallet needed.
 - **Contract (Stellar testnet):** [`CBZOFSNBGGRNZKOKPKBBY7RTYI76IIUJGTBF7IP5JETGKSVTIBW24LV6`](https://stellar.expert/explorer/testnet/contract/CBZOFSNBGGRNZKOKPKBBY7RTYI76IIUJGTBF7IP5JETGKSVTIBW24LV6)
 - **Deployed in:** [`0a2f0b94…`](https://stellar.expert/explorer/testnet/tx/0a2f0b943ae01dcbfc5a18e0887a66405451c3d87f711e16403ce02dc30c0fe9)
 - **Wasm SHA-256:** `32ba7c2d8c38c8e4ec1eb01df312b5480722a8b93eaeb3ce0e06f24b1d164575`
