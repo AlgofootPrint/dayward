@@ -1,0 +1,130 @@
+import { useEffect, useMemo, useState } from "react";
+import type { Report } from "dayward";
+import { BigSeal, Countdown, progressOf, ReportTable, sealBytes } from "../ui/Bits.tsx";
+import { useChain } from "../lib/chain.ts";
+import { setLight } from "../lib/motion.ts";
+
+const PLACEHOLDER = sealBytes({ id: 7, round: 35_213_883n, filed_at: 1_798_000_000n });
+
+export function Home() {
+  const { programs, reports, loaded } = useChain();
+  useEffect(() => setLight("night"), []);
+  const next = useMemo(() => {
+    const sealed = reports.filter((r) => Number(r.opens_at) > Date.now() / 1000);
+    return sealed.sort((a, b) => Number(a.opens_at - b.opens_at))[0];
+  }, [reports]);
+  const bytes = useMemo(() => (next ? sealBytes(next) : PLACEHOLDER), [next?.id]);
+  const latest = [...reports].reverse().slice(0, 6);
+
+  return (
+    <>
+      <section className="hero">
+        <div className="hero-copy">
+          <h1>Bug reports with a deadline nobody can move</h1>
+          <p className="lede">
+            The team reads your report today. Everyone reads it on the deadline. And if the team
+            says it already knew, it has to prove it or pay.
+          </p>
+          <div className="actions">
+            <a className="button" href="/file">File a report</a>
+            <a className="button quiet" href="/proof">Watch a live dispute</a>
+          </div>
+        </div>
+        <div className="hero-seal">
+          <BigSeal bytes={bytes} progress={() => (next ? progressOf(next, Date.now() / 1000) : 0.4)} />
+          {next && (
+            <a className="hero-caption" href={`/reports/${next.id}`}>
+              <Countdown to={Number(next.opens_at)} label={`until report ${next.id} opens. The rings line up as it gets closer.`} />
+            </a>
+          )}
+        </div>
+      </section>
+
+      <section className="band split">
+        <div>
+          <h2>“Thanks, we already knew about this”</h2>
+          <p>
+            It is the easiest way to turn down a valid report, and the researcher has no way to
+            check it. On Dayward the same sentence has to pass three tests.
+          </p>
+        </div>
+        <ol className="tests">
+          <li>
+            <h3>It was written down first</h3>
+            <p>Teams log a hash of each issue they find. A duplicate claim must cite an entry with an earlier ledger time than the report.</p>
+          </li>
+          <li>
+            <h3>It is really in the log</h3>
+            <p>The cited finding has to match the hash. The contract checks this before it accepts the claim.</p>
+          </li>
+          <li>
+            <h3>Everyone gets to read it</h3>
+            <p>After the deadline the team publishes the finding next to the report. If it does not, the full bounty goes to the researcher.</p>
+          </li>
+        </ol>
+      </section>
+
+      <Outcomes />
+
+      <section className="band">
+        <div className="section-head">
+          <h2>Latest reports</h2>
+          <a href="/reports">All reports</a>
+        </div>
+        {loaded || reports.length ? <Latest reports={latest} programs={programs} /> : <p className="muted">Reading the ledger…</p>}
+      </section>
+    </>
+  );
+}
+
+const Latest = ({ reports, programs }: { reports: Report[]; programs: ReturnType<typeof useChain>["programs"] }) =>
+  reports.length ? <ReportTable reports={reports} programs={programs} /> : <p className="muted">No reports yet. <a href="/file">File the first one</a>.</p>;
+
+const OUTCOMES = {
+  accept: {
+    label: "Accepts it",
+    steps: ["Filed. Bounty held.", "Accepted. Bounty paid at once.", "Report becomes public.", ""],
+    result: "The researcher is paid the full tier, and the report still becomes public on the deadline.",
+  },
+  decline: {
+    label: "Declines it",
+    steps: ["Filed. Bounty held.", "Declined, with a reason.", "Report becomes public. Hold released.", ""],
+    result: "No payment is forced, because a contract cannot judge a bug. But the refusal and the report are published side by side, and the team can still accept.",
+  },
+  duplicate: {
+    label: "Says it already knew",
+    steps: ["Filed. Bounty held.", "Older log entry cited.", "Report becomes public.", "Prior finding published, or bounty paid."],
+    result: "If the finding is published and matches the log, the team keeps the money. If not, the researcher gets the full bounty.",
+  },
+  silence: {
+    label: "Says nothing",
+    steps: ["Filed. Bounty held.", "Time runs out. Silence fee paid.", "Report becomes public.", ""],
+    result: "Anyone can trigger the silence fee once the response time is over. The team set that fee itself when it started the program.",
+  },
+} as const;
+const STAGES = ["Day 0", "Response due", "Deadline", "Proof due"];
+
+function Outcomes() {
+  const [pick, setPick] = useState<keyof typeof OUTCOMES>("duplicate");
+  const current = OUTCOMES[pick];
+  return (
+    <section className="band">
+      <h2>Whatever the team does, there is an answer</h2>
+      <div className="tabs" role="group" aria-label="What the team does">
+        {Object.entries(OUTCOMES).map(([key, o]) => (
+          <button key={key} aria-pressed={key === pick} onClick={() => setPick(key as typeof pick)}>{o.label}</button>
+        ))}
+      </div>
+      <ol className="track" key={pick}>
+        {STAGES.map((stage, i) => (
+          <li key={stage} className={current.steps[i] ? "on" : "off"} style={{ "--i": i } as React.CSSProperties}>
+            <span className="track-dot" />
+            <strong>{stage}</strong>
+            <span>{current.steps[i] || "Not needed"}</span>
+          </li>
+        ))}
+      </ol>
+      <p className="lede" aria-live="polite">{current.result}</p>
+    </section>
+  );
+}
