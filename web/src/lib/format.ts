@@ -72,6 +72,10 @@ export const STATUS: Record<Status, { label: string; tone: "wait" | "good" | "ba
   [Status.DuplicateUnproven]: { label: "Unproven duplicate, paid", tone: "good" },
   [Status.Silent]: { label: "No answer, fee paid", tone: "bad" },
   [Status.Unopened]: { label: "Could not be opened", tone: "bad" },
+  [Status.Appealed]: { label: "Under appeal", tone: "wait" },
+  [Status.AppealWon]: { label: "Overruled, paid", tone: "good" },
+  [Status.AppealLost]: { label: "Refusal upheld", tone: "plain" },
+  [Status.Unreviewed]: { label: "Appeal not answered", tone: "bad" },
 };
 
 /** The next thing `settle` would enforce, and from when. */
@@ -90,8 +94,11 @@ export function nextDeadline(r: Report, p: Program): { at: number; what: string 
       return { at: Number(r.opens_at) + grace, what: "Someone has to open the report" };
     case Status.Declined:
     case Status.DuplicateProven:
+      if (r.review_by) return { at: Number(r.review_by), what: "The researcher can appeal" };
       if (r.opened_at) return null;
       return { at: Number(r.opens_at) + grace, what: "Someone has to open the report" };
+    case Status.Appealed:
+      return { at: Number(r.review_by), what: "The reviewer has to rule" };
     default:
       return null;
   }

@@ -4,7 +4,7 @@ import { TxLink } from "../lib/action.tsx";
 import { network, refresh, useNow } from "../lib/chain.ts";
 import { setLight } from "../lib/motion.ts";
 
-const WHO = { team: "Team", researcher: "Researcher", anyone: "Anyone" } as const;
+const WHO = { team: "Team", researcher: "Researcher", reviewer: "Reviewer", anyone: "Anyone" } as const;
 const REPO = "https://github.com/AlgofootPrint/dayward";
 
 export function Proof() {
@@ -27,6 +27,7 @@ export function Proof() {
             <tr><td>Only the real key opens a report</td><td>It recomputes the seal's G2 point from the submitted key</td><td><code>drand.rs</code>, <code>opens_seal</code></td></tr>
             <tr><td>Prior knowledge cannot be backdated</td><td>The cited log entry must have an earlier ledger time than the report</td><td><code>lib.rs</code>, <code>claim_duplicate</code></td></tr>
             <tr><td>A held bounty cannot be withdrawn</td><td>It leaves the free pool in the same transaction that files the report</td><td><code>lib.rs</code>, <code>file</code></td></tr>
+            <tr><td>A refusal can be overruled</td><td>If the program names a reviewer, the bounty stays held while the researcher appeals</td><td><code>lib.rs</code>, <code>appeal</code> and <code>rule</code></td></tr>
             <tr><td>The rules cannot change</td><td>The contract has no admin and no upgrade function</td><td>The function list on <a href={explorer.contract(network.contractId)} target="_blank" rel="noreferrer">Stellar Expert</a></td></tr>
           </tbody>
         </table>
@@ -41,7 +42,7 @@ export function Proof() {
         <section>
           <h2>What it does not do</h2>
           <ul>
-            <li>It does not force a payment when a team declines. That costs the team nothing, but the refusal is public and counts on its record.</li>
+            <li>Appeals only exist if the team named a reviewer, and are only as fair as that person. Without one, refusing costs the team nothing but its public record.</li>
             <li>It does not judge whether a bug is real, or whether two findings are the same. It makes both texts public so people can.</li>
             <li>A team can still read a report and quietly fix the bug. The report comes out anyway.</li>
             <li>If drand stopped for good, sealed reports would stay sealed to the public.</li>
@@ -91,9 +92,9 @@ function LiveRun() {
           {state === "idle" ? "Start the dispute" : state === "running" ? "Running…" : "Run it again"}
         </button>
         <p className="muted">
-          {state === "idle" && "Takes about two minutes. Uses two throwaway accounts, so you do not need a wallet."}
+          {state === "idle" && "Takes about two minutes. Uses three throwaway accounts, so you do not need a wallet."}
           {state === "running" && "Keep this page open until it finishes."}
-          {state === "passed" && <>Done. {refused} attempts refused, bounty paid. <a href={`/reports/${report}`}>Read report {report}</a></>}
+          {state === "passed" && <>Done. {refused} attempts refused. The unfair refusal was overruled and the bounty paid. <a href={`/reports/${report}`}>Read report {report}</a></>}
         </p>
       </div>
       {state === "failed" && <p className="notice bad" role="alert">The run stopped. {error}</p>}

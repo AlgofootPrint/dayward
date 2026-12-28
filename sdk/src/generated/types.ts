@@ -90,10 +90,18 @@ export interface Policy {
    */
   ack: bigint;
   /**
+   * Seconds to appeal, and then seconds for the reviewer to rule.
+   */
+  appeal: bigint;
+  /**
    * Seconds after the deadline to publish the prior finding behind a
    * duplicate claim. Also the grace period for opening a report.
    */
   prove: bigint;
+  /**
+   * Someone outside the team who can overrule a refusal. Optional.
+   */
+  reviewer: string | null;
   /**
    * Paid to the reporter if the program goes silent.
    */
@@ -157,6 +165,10 @@ export interface Report {
   reporter: string;
   reserved: bigint;
   /**
+   * While a refusal can be appealed, or an appeal decided: when that ends.
+   */
+  review_by: bigint | null;
+  /**
    * drand round whose signature opens the report.
    */
   round: bigint;
@@ -207,7 +219,23 @@ export const Status = {
   /**
    * The report could not be opened after its deadline. Stake forfeited.
    */
-  Unopened: 8
+  Unopened: 8,
+  /**
+   * The reporter has asked the reviewer to overrule a refusal.
+   */
+  Appealed: 9,
+  /**
+   * The reviewer overruled the program. Bounty paid.
+   */
+  AppealWon: 10,
+  /**
+   * The reviewer agreed with the program. The appeal's stake went to the pool.
+   */
+  AppealLost: 11,
+  /**
+   * The reviewer missed the deadline, so the refusal stands.
+   */
+  Unreviewed: 12
 } as const;
 export type Status = (typeof Status)[keyof typeof Status];
 
@@ -244,6 +272,10 @@ export interface Program {
    * Funds held against undecided reports. Nobody can withdraw these.
    */
   reserved: bigint;
+  /**
+   * Whether the named reviewer has confirmed the role.
+   */
+  reviewer_agreed: boolean;
   token: string;
   url: string;
 }
@@ -320,5 +352,16 @@ export interface ReportFiledEvent {
     opens_at?: bigint;
   };
 }
-    export type ContractEvent = MovedEvent | LoggedEvent | OpenedEvent | RegisteredEvent | ReportFiledEvent;
+
+/**
+ * Event: ReviewerAgreed
+ */
+export interface ReviewerAgreedEvent {
+  name: "ReviewerAgreed";
+  data: {
+    program: number;
+    reviewer?: string;
+  };
+}
+    export type ContractEvent = MovedEvent | LoggedEvent | OpenedEvent | RegisteredEvent | ReportFiledEvent | ReviewerAgreedEvent;
     

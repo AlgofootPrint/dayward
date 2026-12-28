@@ -147,6 +147,12 @@ export class DaywardClient {
   /** `beacon` is the compressed signature as drand serves it. */
   open = (report: number, beacon: Uint8Array, { sigma, key }: Secrets) =>
     this.#send(() => this.#client.open({ report, beacon: uncompressG1(beacon), sigma, key }));
+  /** For the reviewer a program named: confirms the role. */
+  agreeToReview = (program: number) => this.#send(() => this.#client.agree_to_review({ program }));
+  appeal = (report: number) => this.#send(() => this.#client.appeal({ report }));
+  /** For the reviewer: `award` is the tier to pay, or null to side with the team. */
+  rule = (report: number, award: number | null) =>
+    this.#send(() => this.#client.rule({ report, award }));
   settle = (report: number) => this.#send<number>(() => this.#client.settle({ report }));
 
   // ---- Plumbing ----

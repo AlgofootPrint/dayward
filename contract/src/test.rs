@@ -38,6 +38,7 @@ const TIERS: [i128; 4] = [100, 500, 2_000, 10_000];
 const SILENCE: i128 = 50;
 const STAKE: i128 = 5;
 const FUNDS: i128 = 50_000;
+const APPEAL: u64 = 8 * HOUR;
 
 struct World {
     env: Env,
@@ -56,6 +57,8 @@ fn policy(env: &Env) -> Policy {
         tiers: Vec::from_array(env, TIERS),
         silence: SILENCE,
         stake: STAKE,
+        reviewer: None,
+        appeal: 0,
     }
 }
 
@@ -72,6 +75,18 @@ fn sealed(env: &Env) -> Seal {
 impl World {
     /// A funded program, two days before the fixture's round is published.
     fn new() -> Self {
+        Self::with_terms(|_| {})
+    }
+
+    /// The same, with someone who can overrule refusals.
+    fn reviewed(appeal: u64) -> Self {
+        Self::with_terms(|p| {
+            p.reviewer = Some(Address::generate(p.tiers.env()));
+            p.appeal = appeal;
+        })
+    }
+
+    fn with_terms(change: impl Fn(&mut Policy)) -> Self {
         let env = Env::default();
         env.mock_all_auths();
         let opens_at = drand::round_time(fixture::ROUND).unwrap();
@@ -91,7 +106,9 @@ impl World {
             reporter,
             opens_at,
         };
-        world.register(&policy(&world.env));
+        let mut terms = policy(&world.env);
+        change(&mut terms);
+        world.register(&terms);
         world.app.fund(&world.owner, &0, &FUNDS);
         world
     }
@@ -133,6 +150,15 @@ impl World {
             &fixture::ROUND,
             &sealed(&self.env),
         )
+    }
+
+    /// A critical report that was declined and is now public.
+    fn declined_and_public(&self) -> u32 {
+        let id = self.file(3);
+        self.app.decline(&id, &Reason::NotSecurity);
+        self.at(self.opens_at);
+        self.open(id).unwrap();
+        id
     }
 
     fn log_batch(&self) -> u32 {
@@ -628,6 +654,158 @@ fn a_seal_can_be_filed_once_per_author() {
     assert_eq!(w.app.report(&id).reporter, w.reporter);
 }
 
+// ---- Appeals --------------------------------------------------------------
+
+#[test]
+fn a_reviewer_can_overrule_a_refusal() {
+    let w = World::reviewed(APPEAL);
+    let id = w.declined_and_public();
+    // The money is still there to be argued over.
+    assert_eq!(w.app.program(&0).reserved, TIERS[3]);
+    w.app.appeal(&id);
+    assert_eq!(w.earned(), -STAKE);
+    w.app.rule(&id, &Some(2));
+    let r = w.app.report(&id);
+    assert_eq!(
+        (r.status, r.paid, r.severity),
+        (Status::AppealWon, TIERS[2], 2)
+    );
+    assert_eq!(w.earned(), TIERS[2]);
+    assert_eq!(w.app.program(&0).reserved, 0);
+    w.check_solvent();
+}
+
+#[test]
+fn publishing_an_unrelated_finding_can_be_overruled() {
+    let w = World::reviewed(APPEAL);
+    let log = w.log_batch();
+    w.wait(1);
+    let id = w.file(3);
+    w.claim(id, log, 0).unwrap();
+    // Proving early must not free the money before anyone can appeal.
+    w.prove(id, 0).unwrap();
+    assert_eq!(flat(w.app.try_appeal(&id)), Err(Error::WrongStatus));
+    assert_eq!(w.app.program(&0).reserved, TIERS[3]);
+    w.at(w.opens_at);
+    w.open(id).unwrap();
+    w.app.appeal(&id);
+    w.app.rule(&id, &Some(3));
+    assert_eq!(w.earned(), TIERS[3]);
+    w.check_solvent();
+}
+
+#[test]
+fn a_failed_appeal_costs_the_stake_and_frees_the_bounty() {
+    let w = World::reviewed(APPEAL);
+    let id = w.declined_and_public();
+    w.app.appeal(&id);
+    w.app.rule(&id, &None);
+    assert_eq!(w.app.report(&id).status, Status::AppealLost);
+    assert_eq!(w.earned(), -STAKE);
+    assert_eq!(w.app.program(&0).pool, FUNDS + STAKE);
+    // Final: no second appeal, no second ruling.
+    assert_eq!(flat(w.app.try_appeal(&id)), Err(Error::WrongStatus));
+    assert_eq!(flat(w.app.try_rule(&id, &Some(3))), Err(Error::WrongStatus));
+    w.check_solvent();
+}
+
+#[test]
+fn an_absent_reviewer_leaves_the_refusal_standing() {
+    let w = World::reviewed(APPEAL);
+    let id = w.declined_and_public();
+    w.app.appeal(&id);
+    w.wait(APPEAL);
+    assert_eq!(w.app.try_settle(&id), Err(Ok(Error::TooEarly)));
+    w.wait(1);
+    assert_eq!(flat(w.app.try_rule(&id, &Some(3))), Err(Error::TooLate));
+    assert_eq!(w.app.settle(&id), Status::Unreviewed);
+    assert_eq!(w.earned(), 0);
+    assert_eq!(w.app.program(&0).pool, FUNDS);
+    w.check_solvent();
+}
+
+#[test]
+fn a_refusal_nobody_appeals_frees_the_bounty_once() {
+    let w = World::reviewed(APPEAL);
+    let id = w.declined_and_public();
+    assert_eq!(w.app.try_settle(&id), Err(Ok(Error::TooEarly)));
+    w.wait(APPEAL + 1);
+    assert_eq!(flat(w.app.try_appeal(&id)), Err(Error::TooLate));
+    assert_eq!(w.app.settle(&id), Status::Declined);
+    assert_eq!(w.app.program(&0).pool, FUNDS);
+    assert!(w.app.try_settle(&id).is_err());
+    assert_eq!(flat(w.app.try_appeal(&id)), Err(Error::WrongStatus));
+    w.check_solvent();
+}
+
+#[test]
+fn a_team_can_give_in_during_an_appeal() {
+    let w = World::reviewed(APPEAL);
+    let id = w.declined_and_public();
+    w.app.appeal(&id);
+    w.app.accept(&id, &3);
+    assert_eq!(w.earned(), TIERS[3]);
+    assert_eq!(flat(w.app.try_rule(&id, &Some(3))), Err(Error::WrongStatus));
+    w.check_solvent();
+}
+
+#[test]
+fn an_award_cannot_exceed_what_was_held() {
+    let w = World::reviewed(APPEAL);
+    let id = w.file(0);
+    w.app.decline(&id, &Reason::NotSecurity);
+    w.at(w.opens_at);
+    w.open(id).unwrap();
+    w.app.appeal(&id);
+    w.app.rule(&id, &Some(3));
+    assert_eq!(w.earned(), TIERS[0]);
+    w.check_solvent();
+}
+
+#[test]
+fn each_appeal_step_needs_the_right_signature() {
+    let w = World::reviewed(APPEAL);
+    let reviewer = w.app.program(&0).policy.reviewer.unwrap();
+    let signer = || w.env.auths()[0].0.clone();
+    w.app.agree_to_review(&0);
+    assert_eq!(signer(), reviewer);
+    assert!(w.app.program(&0).reviewer_agreed);
+    let id = w.declined_and_public();
+    w.app.appeal(&id);
+    assert_eq!(signer(), w.reporter);
+    w.app.rule(&id, &Some(3));
+    assert_eq!(signer(), reviewer);
+}
+
+#[test]
+fn without_a_reviewer_a_refusal_is_final() {
+    let w = World::new();
+    let id = w.declined_and_public();
+    assert_eq!(w.app.program(&0).reserved, 0);
+    assert_eq!(flat(w.app.try_appeal(&id)), Err(Error::WrongStatus));
+    assert!(w.app.try_agree_to_review(&0).is_err());
+}
+
+#[test]
+fn a_team_cannot_review_itself() {
+    let w = World::new();
+    let mut terms = policy(&w.env);
+    terms.appeal = APPEAL;
+    terms.reviewer = Some(w.owner.clone());
+    let s = |t| String::from_str(&w.env, t);
+    let key = BytesN::from_array(&w.env, &[9; 32]);
+    let own = w
+        .app
+        .try_register(&w.owner, &w.token.address, &s("a"), &s(""), &key, &terms);
+    assert_eq!(own, Err(Ok(Error::BadPolicy)));
+    terms.reviewer = Some(w.reporter.clone());
+    terms.appeal = 0;
+    let no_time = w
+        .app
+        .try_register(&w.owner, &w.token.address, &s("a"), &s(""), &key, &terms);
+    assert_eq!(no_time, Err(Ok(Error::BadPolicy)));
+}
+
 /// Random walks over every action, checking after each step that the contract
 /// holds exactly what it owes and that no report is paid twice.
 #[test]
@@ -640,25 +818,55 @@ fn random_sequences_never_break_the_books() {
         seed % n
     };
     let mut landed = 0;
-    for _ in 0..12 {
-        let w = World::new();
+    let mut rulings = 0;
+    for round in 0..8 {
+        let w = if round % 4 == 0 {
+            World::new()
+        } else {
+            World::reviewed(24 * HOUR)
+        };
+        // Close enough to the deadline that a walk usually gets well past it.
+        w.at(w.opens_at - 26 * HOUR);
         let log = w.log_batch();
         w.wait(1);
-        for _ in 0..40 {
+        for severity in 0..4 {
+            w.file_as_stranger(severity).unwrap();
+        }
+        // Start with refusals in play, or accepting ends most reports first.
+        w.app.decline(&0, &Reason::NotSecurity);
+        w.app.decline(&1, &Reason::OutOfScope);
+        w.claim(2, log, 0).unwrap();
+        for step in 0..90 {
+            // Spend a third of the walk before the deadline and the rest after it.
+            if step == 30 && w.env.ledger().timestamp() < w.opens_at {
+                w.at(w.opens_at);
+            }
             let (_, reports) = w.app.counts();
             let id = next(reports as u64 + 1) as u32;
-            let ok = match next(11) {
+            // The later steps need several things to line up, so try every report.
+            let any = |act: &dyn Fn(u32) -> bool| (0..reports).any(act);
+            let ok = match next(16) {
                 0 | 1 if reports < 6 => w.file_as_stranger(next(4) as u32).is_some(),
                 2 => w.app.try_acknowledge(&id).is_ok(),
-                3 => w.app.try_accept(&id, &(next(4) as u32)).is_ok(),
+                3 if next(4) == 0 => w.app.try_accept(&id, &(next(4) as u32)).is_ok(),
                 4 => w.app.try_decline(&id, &Reason::OutOfScope).is_ok(),
                 5 => w.claim(id, log, next(5) as usize).is_ok(),
-                6 => w.prove(id, next(5) as usize).is_ok(),
-                7 => w.env.ledger().timestamp() >= w.opens_at && w.open(id).is_ok(),
+                6 => w.prove(id, 0).is_ok(),
+                7 | 13 => w.env.ledger().timestamp() >= w.opens_at && any(&|id| w.open(id).is_ok()),
                 8 => w.app.try_settle(&id).is_ok(),
-                9 => w.app.try_withdraw(&0, &(next(20_000) as i128 + 1)).is_ok(),
+                9 => any(&|id| {
+                    w.token.balance(&w.app.report(&id).reporter) >= STAKE
+                        && w.app.try_appeal(&id).is_ok()
+                }),
+                10 | 11 => {
+                    let award = [None, Some(0), Some(3)][next(3) as usize];
+                    let ruled = any(&|id| w.app.try_rule(&id, &award).is_ok());
+                    rulings += ruled as u32;
+                    ruled
+                }
+                12 => w.app.try_withdraw(&0, &(next(20_000) as i128 + 1)).is_ok(),
                 _ => {
-                    w.wait(next(5) * HOUR);
+                    w.wait(next(6) * HOUR);
                     true
                 }
             };
@@ -667,4 +875,5 @@ fn random_sequences_never_break_the_books() {
         }
     }
     assert!(landed > 100, "the walk should mostly do things: {landed}");
+    assert!(rulings > 3, "the walk should reach rulings: {rulings}");
 }

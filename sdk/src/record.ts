@@ -9,6 +9,8 @@ export interface TeamRecord {
   provenDuplicates: number;
   /** Called a duplicate without publishing the finding in time. */
   unprovenDuplicates: number;
+  /** Refused, then made to pay by the reviewer. */
+  overruled: number;
   /** Let a deadline pass without deciding. */
   ignored: number;
   /** Still within the team's time. */
@@ -28,7 +30,7 @@ export interface TeamRecord {
  */
 export function teamRecord(program: Program, reports: Report[], now: number): TeamRecord {
   const record: TeamRecord = {
-    accepted: 0, declined: 0, provenDuplicates: 0, unprovenDuplicates: 0,
+    accepted: 0, declined: 0, provenDuplicates: 0, unprovenDuplicates: 0, overruled: 0,
     ignored: 0, open: 0, finished: 0, paid: 0n,
   };
   for (const r of reports) {
@@ -40,6 +42,9 @@ export function teamRecord(program: Program, reports: Report[], now: number): Te
   }
   return record;
 }
+
+/** What the team had said before the appeal. */
+const refusal = (r: Report) => (r.grounds.tag === "Prior" ? "provenDuplicates" : "declined");
 
 function outcomeOf(r: Report, prove: number, now: number) {
   switch (r.status) {
@@ -55,6 +60,13 @@ function outcomeOf(r: Report, prove: number, now: number) {
       const due = r.opened_at ? Math.max(Number(r.opened_at), Number(r.opens_at)) + prove : Infinity;
       return now > due ? "unprovenDuplicates" : "open";
     }
+    case Status.Appealed:
+      return now > Number(r.review_by) ? refusal(r) : "open";
+    case Status.AppealWon:
+      return "overruled";
+    case Status.AppealLost:
+    case Status.Unreviewed:
+      return refusal(r);
     case Status.Filed:
       return now > Number(r.ack_by) ? "ignored" : "open";
     case Status.Acknowledged:

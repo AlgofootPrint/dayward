@@ -1,9 +1,11 @@
 /**
  * One dispute from start to finish, on testnet, with real transactions.
  *
- * A team receives a critical report and tries every way to avoid paying: pulling
- * the money, backdating a finding, opening the report early, and finally calling
- * it a duplicate of something unrelated. Used by the site and `npm run verify`.
+ * A team receives a critical report and tries to avoid paying: pulling the money,
+ * backdating a finding, opening the report early, and finally publishing an
+ * unrelated finding as if it were a duplicate. That last one gets past the
+ * contract, which cannot compare bugs, so the researcher appeals to the reviewer.
+ * The script plays all three roles. Used by the site and `npm run verify`.
  */
 import { bytesToHex, randomBytes } from "./bytes.ts";
 import {
@@ -24,7 +26,7 @@ import { newTeamKey, openAsTeam, openWithBeacon, sealReport } from "./seal.ts";
 export interface Step {
   /** `refused` steps are attempts the contract is supposed to turn down. */
   kind: "done" | "refused" | "waiting";
-  who: "team" | "researcher" | "anyone";
+  who: "team" | "researcher" | "reviewer" | "anyone";
   title: string;
   detail: string;
   hash?: string;
@@ -54,24 +56,28 @@ async function* waitUntil(until: number, title: string): AsyncGenerator<Step> {
 }
 
 export async function* runDispute(network: Network): AsyncGenerator<Step> {
-  const [teamSecret, researcherSecret] = await Promise.all([newTestAccount(), newTestAccount()]);
-  const team = new DaywardClient(network, keypairSigner(teamSecret, network.passphrase));
-  const researcher = new DaywardClient(network, keypairSigner(researcherSecret, network.passphrase));
+  const [team, researcher, reviewer] = (
+    await Promise.all([newTestAccount(), newTestAccount(), newTestAccount()])
+  ).map((secret) => new DaywardClient(network, keypairSigner(secret, network.passphrase))) as [
+    DaywardClient, DaywardClient, DaywardClient,
+  ];
   yield {
     kind: "done",
     who: "anyone",
-    title: "Two fresh testnet accounts",
-    detail: `Team ${team.address!.slice(0, 6)}, researcher ${researcher.address!.slice(0, 6)}`,
+    title: "Three fresh testnet accounts",
+    detail: `Team ${team.address!.slice(0, 6)}, researcher ${researcher.address!.slice(0, 6)}, reviewer ${reviewer.address!.slice(0, 6)}`,
   };
 
   const teamKey = newTeamKey();
   const policy = {
     window: 45n,
     ack: 40n,
-    prove: 12n,
+    prove: 60n,
     tiers: [10n, 50n, 200n, 1000n].map((n) => n * XLM),
     silence: 5n * XLM,
     stake: 1n * XLM,
+    reviewer: reviewer.address!,
+    appeal: 60n,
   };
   const registered = await team.register({
     token: nativeToken(network),
@@ -84,7 +90,8 @@ export async function* runDispute(network: Network): AsyncGenerator<Step> {
   const step = (who: Step["who"], title: string, detail: string, r: Receipt<unknown>): Step => ({
     kind: "done", who, title, detail, hash: r.hash,
   });
-  yield step("team", "Registers a program", "Critical pays 1,000 XLM. Terms are now fixed.", registered);
+  yield step("team", "Registers a program", "Critical pays 1,000 XLM. Refusals can be appealed. Terms are now fixed.", registered);
+  yield step("reviewer", "Agrees to review", "An account outside the team, named in the terms.", await reviewer.agreeToReview(program));
   yield step("team", "Funds the bounty pool", "1,500 XLM", await team.fund(program, 1500n * XLM));
 
   const known = { salt: randomBytes(32), text: "UI shows a stale price after reconnect" };
@@ -159,14 +166,24 @@ export async function* runDispute(network: Network): AsyncGenerator<Step> {
   };
   yield step("anyone", "Opens the report", `“${opened.report.title}”`, await researcher.open(report, beacon, opened));
 
-  const state = await researcher.report(report);
-  yield* waitUntil(Number(state.opened_at) + Number(policy.prove) + 7, "Waiting for the team to publish its prior finding");
-  const settled = await researcher.settle(report);
+  yield step(
+    "team",
+    "Publishes the unrelated finding",
+    `“${known.text}”. It matches the log, so the contract has to accept it. The bounty stays held.`,
+    await team.provePrior(report, known.salt, known.text),
+  );
+  yield step(
+    "researcher",
+    "Appeals",
+    "Both texts are public now, so anyone can see they are different bugs.",
+    await researcher.appeal(report),
+  );
+  const ruling = await reviewer.rule(report, 3);
   const final = await researcher.report(report);
-  if (final.status !== Status.DuplicateUnproven || final.paid !== 1000n * XLM) {
+  if (final.status !== Status.AppealWon || final.paid !== 1000n * XLM) {
     throw new Error("The bounty should have been paid in full");
   }
-  yield step("anyone", "Settles the claim", "Nothing was published. The full 1,000 XLM goes to the researcher.", settled);
+  yield step("reviewer", "Overrules the team", "The full 1,000 XLM goes to the researcher.", ruling);
 
   const gained = Number((await balanceOf(network, researcher.address!)) - before) / Number(XLM);
   if (gained < 995) throw new Error(`The researcher only gained ${gained} XLM`);

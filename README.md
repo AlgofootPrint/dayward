@@ -6,17 +6,20 @@ A researcher reports a vulnerability. The team reads it straight away. Everyone 
 can read it on a date fixed when it was filed, and nobody can move that date: not the
 team, not the researcher, not us.
 
-Teams can still decline or ignore a report, and declining costs them nothing. What they
-cannot do is keep the report from coming out, or hide how they answered: every program
-page shows how many reports the team paid, declined, proved to be duplicates or ignored.
+Two things keep the team's answer honest:
 
-One answer has to be backed up. If the team says "thanks, we already knew about this", it must
-point to an entry in its findings log that is older than the report, then publish that
-finding after the deadline. If it does not, the contract pays the full bounty.
+- **"We already knew" has to be backed up.** The team must point to an entry in its findings
+  log that is older than the report, then publish that finding after the deadline. If it does
+  not, the contract pays the full bounty.
+- **A refusal can be appealed.** A program can name an independent reviewer. The bounty then
+  stays held while the researcher appeals, and the reviewer can order payment.
 
-- **Contract (Stellar testnet):** [`CAXJGTDODMOWIC4N6DXVFT2O65WE7CZ6ZIUVMHDLLGXXTQGQYNQWWUJV`](https://stellar.expert/explorer/testnet/contract/CAXJGTDODMOWIC4N6DXVFT2O65WE7CZ6ZIUVMHDLLGXXTQGQYNQWWUJV)
-- **Deployed in:** [`cf1b10e8…`](https://stellar.expert/explorer/testnet/tx/cf1b10e83b219b621a5c5043702fc5b7ba746a5edd91f8a0928e2d49b7cdb072)
-- **Wasm SHA-256:** `f69d2a97aa28ba48b39b924ede583e2197204e18dca495c0bb2b98426ea20538`
+Naming a reviewer is optional, and researchers see whether a program has one before they
+file. Every program page also shows how many reports the team paid, refused or ignored.
+
+- **Contract (Stellar testnet):** [`CDOYSMJJUW4P3OPZ6YBNDFB6Y524UX3DPOH3T3UH7UAFHPRX4W63AE3F`](https://stellar.expert/explorer/testnet/contract/CDOYSMJJUW4P3OPZ6YBNDFB6Y524UX3DPOH3T3UH7UAFHPRX4W63AE3F)
+- **Deployed in:** [`3df4da6f…`](https://stellar.expert/explorer/testnet/tx/3df4da6f706dfec5a6de7f2be22b425230cb539653d84330169d5fb6b657601e)
+- **Wasm SHA-256:** `03db372840f5364202a2ecad2a60997122419aedab6ca98371283d1b59693db0`
 - **Status:** works end to end on testnet. Not audited. Do not use it with real money.
 
 ## Who it is for
@@ -47,14 +50,15 @@ npm run verify
 
 It takes about two minutes. A team receives a critical report and tries to withdraw the
 bounty, backdate a finding and open the report early, and someone submits a wrong key.
-The contract refuses all four, then pays the researcher. Every transaction is printed
-with a link. The command fails if any cheat gets through.
+The contract refuses all four. The team then publishes an unrelated finding, which the contract
+cannot tell apart from a real duplicate, so the researcher appeals and the reviewer orders
+payment. The script plays all three roles. Every transaction is printed with a link. The command fails if any cheat gets through.
 
 Tests run offline:
 
 ```sh
-npm test                      # SDK: 17 tests
-cd contract && cargo test     # contract: 26 tests, needs Rust
+npm test                      # SDK: 18 tests
+cd contract && cargo test     # contract: 36 tests, needs Rust
 ```
 
 ## How it works
@@ -74,6 +78,10 @@ sequenceDiagram
         T->>C: publish the finding, keep the bounty
     else nothing published in time
         C->>R: full bounty
+    end
+    opt the researcher disagrees and the program has a reviewer
+        R->>C: appeal
+        Note over C: the reviewer orders payment or sides with the team
     end
 ```
 
@@ -98,13 +106,15 @@ cannot be backdated.
 | The team… | What the contract does |
 | --- | --- |
 | accepts | Pays the bounty at once |
-| declines with a reason | Holds the bounty until the report is public, then returns it to the pool |
-| claims a duplicate and proves it | Returns the bounty to the pool |
+| declines with a reason | Holds the bounty until the report is public and any appeal is over |
+| claims a duplicate and publishes the finding | The same: held until any appeal is over |
 | claims a duplicate and does not prove it | Pays the full bounty |
 | says nothing | Pays the program's silence fee |
+| is overruled by the reviewer | Pays the bounty the reviewer chose, up to the amount held |
 
-The researcher's deposit comes back in every case except one: if the report cannot be
-opened after its deadline, the deposit goes to the team.
+The researcher's deposit comes back unless the report cannot be opened after its deadline.
+An appeal needs the deposit again, and it goes to the pool if the reviewer sides with the team.
+If the reviewer never answers, the refusal stands and the deposit comes back.
 
 There is no admin account and no upgrade function. Nobody can change the rules or take
 the money, including whoever deployed it.
@@ -130,11 +140,13 @@ contract tests opens a seal made by the SDK, using a real drand signature.
 
 ## Limits
 
-- **It does not judge bugs.** The contract cannot tell whether a bug is real, or whether
-  two findings are the same. A team could cite an old, unrelated finding and publish it.
-  Both texts are then public, side by side, for people to judge.
-- **A team can avoid paying.** Declining is free, and ignoring a report costs only the silence
-  fee. Both become public and count on the team's record. That is pressure, not a guarantee.
+- **The contract cannot judge bugs.** It cannot tell whether a bug is real, or whether two
+  findings are the same. That takes a person, which is what the reviewer is for.
+- **The reviewer has to be trusted.** The team picks the reviewer, who could be a friend or
+  could never answer. The contract only stops a team from naming its own account. The page
+  shows who it is and whether they have confirmed.
+- **Without a reviewer, refusing is free.** Ignoring a report costs only the silence fee. Both
+  still count on the team's public record.
 - **A record can be padded.** A team could file reports to itself, or start a new program to
   get a clean record. The reports behind the numbers are public so people can check.
 - **The team can leak a report early.** The seal only stops everyone else.

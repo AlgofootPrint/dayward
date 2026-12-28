@@ -11,9 +11,9 @@ import { navigate } from "../lib/router.ts";
 import { saveVault, toHex } from "../lib/vault.ts";
 
 const PRESETS = {
-  standard: { label: "90 days", window: 90 * 86400, ack: 7 * 86400, prove: 14 * 86400 },
-  month: { label: "30 days", window: 30 * 86400, ack: 3 * 86400, prove: 7 * 86400 },
-  demo: { label: "2 minutes, to try it out", window: 120, ack: 90, prove: 60 },
+  standard: { label: "90 days", window: 90 * 86400, ack: 7 * 86400, prove: 14 * 86400, appeal: 14 * 86400 },
+  month: { label: "30 days", window: 30 * 86400, ack: 3 * 86400, prove: 7 * 86400, appeal: 7 * 86400 },
+  demo: { label: "2 minutes, to try it out", window: 120, ack: 90, prove: 60, appeal: 180 },
 } as const;
 
 export function NewProgram() {
@@ -25,6 +25,7 @@ export function NewProgram() {
   const [tiers, setTiers] = useState(["10", "50", "250", "1000"]);
   const [silence, setSilence] = useState("5");
   const [stake, setStake] = useState("1");
+  const [reviewer, setReviewer] = useState("");
   useEffect(() => setLight("day"), []);
 
   const submit = (e: React.FormEvent) => {
@@ -32,7 +33,7 @@ export function NewProgram() {
     let created = 0;
     void action.run("Starting the program", "Program started.", async () => {
       const key = newTeamKey();
-      const { window, ack, prove } = PRESETS[preset];
+      const { window, ack, prove, appeal } = PRESETS[preset];
       const receipt = await account!.client.register({
         token: nativeToken(network),
         name: name.trim(),
@@ -45,6 +46,8 @@ export function NewProgram() {
           tiers: tiers.map(parseAmount),
           silence: parseAmount(silence),
           stake: parseAmount(stake),
+          reviewer: reviewer.trim() || null,
+          appeal: BigInt(reviewer.trim() ? appeal : 0),
         },
       });
       created = receipt.value;
@@ -87,6 +90,9 @@ export function NewProgram() {
             {(id, hint) => <input id={id} aria-describedby={hint} required inputMode="decimal" value={stake} onChange={(e) => setStake(e.target.value)} />}
           </Field>
         </div>
+        <Field label="Independent reviewer" hint="Optional. The Stellar address of someone outside your team. If you refuse a report, the researcher can appeal and this person can order you to pay. Researchers see whether you have one.">
+          {(id, hint) => <input id={id} aria-describedby={hint} className="mono" pattern="\s*[GC][A-Z2-7]{55}\s*" title="A Stellar address: 56 characters starting with G or C" placeholder="G…" value={reviewer} onChange={(e) => setReviewer(e.target.value)} />}
+        </Field>
         {account ? <button className="button" disabled={action.busy}>Start program</button> : <Connect />}
         {action.status}
       </form>

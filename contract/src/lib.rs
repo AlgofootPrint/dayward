@@ -23,13 +23,14 @@ use soroban_sdk::{
     Vec,
 };
 
-use events::{Logged, Moved, Opened, Registered, ReportFiled};
+use events::{Logged, Moved, Opened, Registered, ReportFiled, ReviewerAgreed};
 pub use types::*;
 
 const MIN_WINDOW: u64 = 30;
 const MAX_WINDOW: u64 = 120 * DAY;
 const MAX_ACK: u64 = 30 * DAY;
 const MAX_PROVE: u64 = 30 * DAY;
+const MAX_APPEAL: u64 = 14 * DAY;
 const DAY: u64 = 86_400;
 
 const MAX_TEXT: u32 = 16_384;
@@ -59,6 +60,9 @@ impl Dayward {
     ) -> Result<u32, Error> {
         owner.require_auth();
         check_policy(&policy)?;
+        if policy.reviewer.as_ref() == Some(&owner) {
+            return Err(Error::BadPolicy);
+        }
         if name.is_empty() || name.len() > MAX_NAME || url.len() > MAX_NAME {
             return Err(Error::TooLarge);
         }
@@ -74,6 +78,7 @@ impl Dayward {
             pool: 0,
             reserved: 0,
             logs: 0,
+            reviewer_agreed: false,
             reports: 0,
         };
         put(&env, &Key::Program(id), &program);
@@ -197,6 +202,7 @@ impl Dayward {
             decided_at: None,
             grounds: Grounds::None,
             opened_at: None,
+            review_by: None,
             key: None,
         };
         put(&env, &Key::Report(handle.clone()), &report);
@@ -237,7 +243,11 @@ impl Dayward {
         let (mut p, mut r) = load_as_owner(&env, report)?;
         if !matches!(
             r.status,
-            Status::Filed | Status::Acknowledged | Status::Declined | Status::DuplicateClaimed
+            Status::Filed
+                | Status::Acknowledged
+                | Status::Declined
+                | Status::DuplicateClaimed
+                | Status::Appealed
         ) {
             return Err(Error::WrongStatus);
         }
@@ -251,6 +261,7 @@ impl Dayward {
         r.severity = severity;
         r.status = Status::Accepted;
         r.grounds = Grounds::None;
+        r.review_by = None;
         decide(&env, &mut r);
         settle_with(&env, &p, &mut r, bounty)
     }
@@ -312,7 +323,9 @@ impl Dayward {
         }
         put(&env, &Key::PriorText(report), &text);
         r.status = Status::DuplicateProven;
-        release(&mut p, &mut r);
+        if r.opened_at.is_some() || p.policy.reviewer.is_none() {
+            refuse(&env, &mut p, &mut r);
+        }
         put(&env, &Key::Program(p.id), &p);
         save_moved(&env, &r, 0)
     }
@@ -349,8 +362,8 @@ impl Dayward {
         let mut p = load_program(&env, r.program)?;
         r.opened_at = Some(env.ledger().timestamp());
         r.key = Some(key.clone());
-        if r.status == Status::Declined {
-            release(&mut p, &mut r);
+        if matches!(r.status, Status::Declined | Status::DuplicateProven) {
+            refuse(&env, &mut p, &mut r);
         }
         let stake = core::mem::take(&mut r.stake);
         put(&env, &Key::Program(p.id), &p);
@@ -365,6 +378,80 @@ impl Dayward {
         Ok(())
     }
 
+    /// The named reviewer confirms the role, so researchers know it is real.
+    pub fn agree_to_review(env: Env, program: u32) -> Result<(), Error> {
+        let mut p = load_program(&env, program)?;
+        let reviewer = p.policy.reviewer.clone().ok_or(Error::NotFound)?;
+        reviewer.require_auth();
+        p.reviewer_agreed = true;
+        put(&env, &Key::Program(program), &p);
+        ReviewerAgreed { program, reviewer }.publish(&env);
+        Ok(())
+    }
+
+    /// Asks the reviewer to overrule a refusal. Possible once the report is
+    /// public, so the reviewer and everyone else can read what was refused.
+    /// The reporter puts the stake down again and loses it if the appeal fails.
+    pub fn appeal(env: Env, report: u32) -> Result<(), Error> {
+        let mut r = load_report(&env, report)?;
+        r.reporter.require_auth();
+        if !matches!(r.status, Status::Declined | Status::DuplicateProven) {
+            return Err(Error::WrongStatus);
+        }
+        let now = env.ledger().timestamp();
+        if now > r.review_by.ok_or(Error::WrongStatus)? {
+            return Err(Error::TooLate);
+        }
+        let p = load_program(&env, r.program)?;
+        r.status = Status::Appealed;
+        r.review_by = Some(now + p.policy.appeal);
+        r.stake = p.policy.stake;
+        save_moved(&env, &r, 0)?;
+        if r.stake > 0 {
+            TokenClient::new(&env, &p.token).transfer(
+                &r.reporter,
+                env.current_contract_address(),
+                &r.stake,
+            );
+        }
+        Ok(())
+    }
+
+    /// The reviewer's decision, which is final: a tier to pay, or nothing. The
+    /// payment cannot exceed what was held when the report was filed.
+    pub fn rule(env: Env, report: u32, award: Option<u32>) -> Result<(), Error> {
+        let mut r = load_report(&env, report)?;
+        let mut p = load_program(&env, r.program)?;
+        p.policy
+            .reviewer
+            .as_ref()
+            .ok_or(Error::WrongStatus)?
+            .require_auth();
+        if r.status != Status::Appealed {
+            return Err(Error::WrongStatus);
+        }
+        if r.review_by.is_some_and(|by| env.ledger().timestamp() > by) {
+            return Err(Error::TooLate);
+        }
+        let payout = match award {
+            Some(tier) => {
+                let bounty = p.policy.tiers.get(tier).ok_or(Error::BadSeverity)?;
+                r.severity = tier;
+                r.status = Status::AppealWon;
+                bounty.min(r.reserved)
+            }
+            None => {
+                p.pool += core::mem::take(&mut r.stake);
+                r.status = Status::AppealLost;
+                0
+            }
+        };
+        r.review_by = None;
+        release(&mut p, &mut r);
+        p.pool -= payout;
+        settle_with(&env, &p, &mut r, payout)
+    }
+
     /// Enforces a missed deadline. Anyone can call this.
     pub fn settle(env: Env, report: u32) -> Result<Status, Error> {
         let mut r = load_report(&env, report)?;
@@ -372,6 +459,8 @@ impl Dayward {
         let now = env.ledger().timestamp();
         let grace_over = now > r.opens_at + p.policy.prove;
         let proof_due = r.opened_at.map(|t| t.max(r.opens_at) + p.policy.prove);
+
+        let review_over = r.review_by.is_some_and(|by| now > by);
 
         let payout = match r.status {
             Status::Filed if now > r.ack_by => {
@@ -394,9 +483,22 @@ impl Dayward {
                 r.status = Status::Unopened;
                 0
             }
-            Status::Filed | Status::Acknowledged | Status::Declined | Status::DuplicateClaimed => {
-                return Err(Error::TooEarly)
+            // Nobody appealed in time.
+            Status::Declined | Status::DuplicateProven if review_over => {
+                r.review_by = None;
+                0
             }
+            Status::Appealed if review_over => {
+                r.review_by = None;
+                r.status = Status::Unreviewed;
+                0
+            }
+            Status::Filed
+            | Status::Acknowledged
+            | Status::Declined
+            | Status::DuplicateClaimed
+            | Status::Appealed => return Err(Error::TooEarly),
+            Status::DuplicateProven if r.review_by.is_some() => return Err(Error::TooEarly),
             _ => return Err(Error::WrongStatus),
         };
         release(&mut p, &mut r);
@@ -462,7 +564,8 @@ fn check_policy(policy: &Policy) -> Result<(), Error> {
     // Silence may never pay better than the lowest valid report.
     let lowest = policy.tiers.get(0).unwrap_or(0);
     let amounts_ok = (0..=lowest).contains(&policy.silence) && policy.stake >= 0;
-    if times_ok && tiers_ok && amounts_ok {
+    let appeal_ok = policy.reviewer.is_none() || (1..=MAX_APPEAL).contains(&policy.appeal);
+    if times_ok && tiers_ok && amounts_ok && appeal_ok {
         Ok(())
     } else {
         Err(Error::BadPolicy)
@@ -491,6 +594,16 @@ fn check_undecided(env: &Env, r: &Report) -> Result<(), Error> {
 
 fn decide(env: &Env, r: &mut Report) {
     r.decided_at = Some(env.ledger().timestamp());
+}
+
+/// A refusal of a public report. Without a reviewer it is final and frees the
+/// bounty. With one, the bounty stays held while the reporter can appeal.
+fn refuse(env: &Env, p: &mut Program, r: &mut Report) {
+    if p.policy.reviewer.is_some() {
+        r.review_by = Some(env.ledger().timestamp() + p.policy.appeal);
+    } else {
+        release(p, r);
+    }
 }
 
 /// Moves a report's reservation back to the free pool.

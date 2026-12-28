@@ -5,6 +5,7 @@ import { amount } from "../lib/format.ts";
 const OUTCOMES = [
   ["accepted", "Accepted and paid", "paid"],
   ["unprovenDuplicates", "Called a duplicate, not proven", "unproven"],
+  ["overruled", "Refused, then overruled", "overruled"],
   ["provenDuplicates", "Called a duplicate, proven", "proven"],
   ["declined", "Declined, nothing paid", "declined"],
   ["ignored", "Let the deadline pass", "ignored"],

@@ -131,8 +131,8 @@ function Loaded({ report: r, program: p, seal }: { report: Report; program: Prog
   );
 }
 
-/** Outcomes that pay nothing once the report is public. */
-const FINISHED = new Set<Status>([Status.Declined, Status.DuplicateProven]);
+/** Outcomes that pay nothing once the report is public and any appeal is over. */
+const FINISHED = new Set<Status>([Status.Declined, Status.DuplicateProven, Status.AppealLost, Status.Unreviewed]);
 
 function Money({ r, p }: { r: Report; p: Program }) {
   const full = p.policy.tiers[r.severity]!;
@@ -156,7 +156,8 @@ function Actions({ r, p, now, due, seal, isPublic }: {
 }) {
   const account = useAccount();
   const action = useAction();
-  const own = account?.signer.address === p.owner;
+  const me = account?.signer.address;
+  const own = me === p.owner;
   const next = nextDeadline(r, p);
   const late = next !== null && now > next.at + 5;
   const canOpen = due && !r.opened_at && isPublic;
@@ -169,8 +170,10 @@ function Actions({ r, p, now, due, seal, isPublic }: {
   const settle = () => action.run("Settling", "Settled.", async () => account!.client.settle(r.id));
 
   const undecided = r.status === Status.Filed || r.status === Status.Acknowledged;
-  const canAccept = undecided || r.status === Status.Declined || r.status === Status.DuplicateClaimed;
-  const teamTurn = own && (canAccept || r.status === Status.DuplicateClaimed);
+  const canAccept = undecided || r.status === Status.Declined || r.status === Status.DuplicateClaimed || r.status === Status.Appealed;
+  const teamTurn = own && canAccept;
+  const refused = r.status === Status.Declined || r.status === Status.DuplicateProven;
+  const canAppeal = refused && !!r.review_by && !late;
   if (!next && !canOpen && !teamTurn) return <section>{action.status}</section>;
 
   return (
@@ -189,9 +192,38 @@ function Actions({ r, p, now, due, seal, isPublic }: {
         </>
       )}
       {!account && (late || canOpen) && <><p className="hint">Anyone can do this. It needs an account to pay the network fee.</p><Connect /></>}
+      {canAppeal && me === r.reporter && (
+        <>
+          <p>If this refusal is unfair, ask the reviewer to overrule it. You put down your {amount(p.policy.stake, p.token)} deposit again and lose it if the reviewer sides with the team.</p>
+          <button className="button" disabled={action.busy} onClick={() => action.run("Appealing", "Appealed. The reviewer decides now.", async () => account!.client.appeal(r.id))}>Appeal this refusal</button>
+        </>
+      )}
+      {canAppeal && me !== r.reporter && <p className="hint">Only the account that filed this report can appeal.</p>}
+      {r.status === Status.Appealed && !late && me === p.policy.reviewer && <Ruling r={r} p={p} action={action} />}
       {teamTurn && account && <TeamActions r={r} p={p} late={late} canAccept={canAccept} undecided={undecided} action={action} />}
       {action.status}
     </section>
+  );
+}
+
+/** For the reviewer. Both sides' texts are public by now and shown on this page. */
+function Ruling({ r, p, action }: { r: Report; p: Program; action: ReturnType<typeof useAction> }) {
+  const { client } = useAccount()!;
+  const [tier, setTier] = useState(r.severity);
+  const full = p.policy.tiers[tier]!;
+  const pays = full < r.reserved ? full : r.reserved;
+  return (
+    <div className="team">
+      <h2>Your ruling</h2>
+      <p className="hint">It is final and public.</p>
+      <Choice label="Pay it as" value={tier} options={SEVERITIES.map((s, i) => [i, s] as const)} onChange={setTier} />
+      <button className="button" disabled={action.busy} onClick={() => action.run("Ruling", "Overruled and paid.", async () => client.rule(r.id, tier))}>
+        Overrule and pay {amount(pays, p.token)}
+      </button>
+      <button className="button quiet" disabled={action.busy} onClick={() => action.run("Ruling", "Refusal upheld.", async () => client.rule(r.id, null))}>
+        Side with the team
+      </button>
+    </div>
   );
 }
 
@@ -265,14 +297,14 @@ function TeamActions({ r, p, late, canAccept, undecided, action }: {
 /** The team's claim and the report, next to each other, for anyone to compare. */
 function Prior({ r }: { r: Report }) {
   const prior = r.grounds.tag === "Prior" ? r.grounds.values[0] : null;
-  const text = useLoad(prior && r.status === Status.DuplicateProven ? `prior:${r.id}` : null, () => reader.priorText(r.id));
+  const text = useLoad(prior && r.status !== Status.DuplicateClaimed && r.status !== Status.DuplicateUnproven ? `prior:${r.id}` : null, () => reader.priorText(r.id));
   if (!prior) return null;
   return (
     <section className="prior">
       <h2>“We already knew”</h2>
       <p>The team cited log entry {prior.log}, fixed {whenExact(prior.logged_at)}. The report was filed {whenExact(r.filed_at)}.</p>
       {text.data && <pre className="plain sheet">{new TextDecoder().decode(text.data)}</pre>}
-      {r.status === Status.DuplicateProven && <p className="muted">The text matches the hash the team logged. Whether it describes the same bug is for you to judge.</p>}
+      {text.data && <p className="muted">The text matches the hash the team logged. Whether it describes the same bug is for you to judge.</p>}
       {r.status === Status.DuplicateUnproven && <p>The team never published that finding, so the contract paid the full bounty.</p>}
       {r.status === Status.DuplicateClaimed && <p className="muted">The finding itself has not been published yet.</p>}
     </section>
@@ -287,6 +319,7 @@ function History({ r, p }: { r: Report; p: Program }) {
     { at: r.opens_at, text: "Deadline" },
     r.opened_at ? { at: r.opened_at, text: "Opened on-chain" } : null,
     r.status === Status.DuplicateClaimed && r.opened_at ? { at: r.opened_at + p.policy.prove, text: "Proof due" } : null,
+    r.review_by ? { at: r.review_by, text: r.status === Status.Appealed ? "Ruling due" : "Last day to appeal" } : null,
   ].filter((e) => e !== null).sort((a, b) => Number(a.at - b.at));
   const now = Date.now() / 1000;
   return (

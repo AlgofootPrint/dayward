@@ -19,7 +19,7 @@ test("each outcome lands in its own column", () => {
     report(Status.Filed),
   );
   assert.deepEqual(r, {
-    accepted: 1, declined: 1, provenDuplicates: 1, unprovenDuplicates: 1,
+    accepted: 1, declined: 1, provenDuplicates: 1, unprovenDuplicates: 1, overruled: 0,
     ignored: 1, open: 1, finished: 5, paid: 13n,
   });
 });
@@ -41,4 +41,14 @@ test("an unproven claim counts once its proof is overdue, not before", () => {
 test("other programs and unreadable reports are left out", () => {
   const r = at(10, report(Status.Accepted, { program: 2 }), report(Status.Unopened));
   assert.equal(r.finished + r.open, 0);
+});
+
+test("appeals count as overruled only when the reviewer overrules", () => {
+  const declined = { grounds: { tag: "Reason", values: [0] }, review_by: 300n } as unknown as Partial<Report>;
+  const claimed = { grounds: { tag: "Prior", values: [{}] }, review_by: 300n } as unknown as Partial<Report>;
+  assert.equal(at(300, report(Status.Appealed, declined)).open, 1);
+  assert.equal(at(301, report(Status.Appealed, declined)).declined, 1);
+  assert.equal(at(10, report(Status.AppealWon, declined)).overruled, 1);
+  assert.equal(at(10, report(Status.AppealLost, claimed)).provenDuplicates, 1);
+  assert.equal(at(10, report(Status.Unreviewed, declined)).declined, 1);
 });

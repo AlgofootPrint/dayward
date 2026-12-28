@@ -112,13 +112,13 @@ const OUTCOMES = {
   },
   decline: {
     label: "Declines it",
-    steps: ["Filed. Bounty held.", "Declined, with a reason.", "Report becomes public. Hold released.", ""],
-    result: "Declining costs the team nothing, because a contract cannot judge a bug. But the refusal is published with the report, and it stays on the team's record.",
+    steps: ["Filed. Bounty held.", "Declined, with a reason.", "Report becomes public. Appeals open.", ""],
+    result: "A contract cannot judge a bug, so a person has to. If the program named a reviewer, the researcher can appeal and the reviewer can order payment. If not, declining costs the team only its public record.",
   },
   duplicate: {
     label: "Says it already knew",
     steps: ["Filed. Bounty held.", "Older log entry cited.", "Report becomes public.", "Prior finding published, or bounty paid."],
-    result: "If the team publishes the finding, it keeps the money. If not, the researcher gets the full bounty. The contract cannot tell whether the two bugs match, so both texts are shown together.",
+    result: "If the team publishes the finding, it keeps the money. If not, the researcher gets the full bounty. The contract cannot tell whether the two bugs match, so both texts are shown together and the researcher can appeal if the program has a reviewer.",
   },
   silence: {
     label: "Says nothing",

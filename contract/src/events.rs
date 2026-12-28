@@ -10,6 +10,13 @@ pub struct Registered {
 }
 
 #[contractevent]
+pub struct ReviewerAgreed {
+    #[topic]
+    pub program: u32,
+    pub reviewer: Address,
+}
+
+#[contractevent]
 pub struct Logged {
     #[topic]
     pub program: u32,

@@ -36,8 +36,10 @@ export function ProgramPage({ id }: { id: number }) {
         <div><dt>Response due in</dt><dd>{span(policy.ack)}</dd></div>
         <div><dt>Reports become public after</dt><dd>{span(policy.window)}</dd></div>
       </dl>
+      {account && account.signer.address === policy.reviewer && !p.reviewer_agreed && <Agree program={p} />}
       {own && <TeamTools program={p} />}
       <Record program={p} reports={reports} now={now} />
+      <Reviewer program={p} />
       <div className="cols">
         <section>
           <h2>Bounties</h2>
@@ -69,6 +71,44 @@ export function ProgramPage({ id }: { id: number }) {
         {mine.length ? <ReportTable reports={mine} programs={programs} /> : <p className="muted">No reports yet.</p>}
       </section>
     </div>
+  );
+}
+
+function Reviewer({ program: p }: { program: Program }) {
+  const { reviewer, appeal } = p.policy;
+  return (
+    <section>
+      <h2>If the team refuses</h2>
+      {reviewer ? (
+        <div className="cols reviewer">
+          <div>
+            <p>The researcher has {span(appeal)} to appeal to a reviewer, who then has {span(appeal)} to order payment. The bounty stays held until then.</p>
+            <p className="muted">The team chose the reviewer, so check who it is.</p>
+          </div>
+          <div>
+            <p className="mono wrap">{reviewer}</p>
+            <p className={p.reviewer_agreed ? "good" : "bad"}>{p.reviewer_agreed ? "The reviewer has confirmed the role." : "The reviewer has not confirmed the role yet. If they never answer, refusals stand."}</p>
+          </div>
+        </div>
+      ) : (
+        <p>The refusal is final. This team has not named anyone who can overrule it.</p>
+      )}
+    </section>
+  );
+}
+
+function Agree({ program: p }: { program: Program }) {
+  const { client } = useAccount()!;
+  const action = useAction();
+  return (
+    <section className="panel">
+      <h2>This team named you as its reviewer</h2>
+      <p>You would decide appeals against its refusals. Your rulings are public and final.</p>
+      <div className="actions">
+        <button className="button" disabled={action.busy} onClick={() => action.run("Confirming", "Confirmed.", async () => client.agreeToReview(p.id))}>Confirm that I will review</button>
+      </div>
+      {action.status}
+    </section>
   );
 }
 

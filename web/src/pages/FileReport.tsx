@@ -92,6 +92,7 @@ export function FileReport({ program: preset }: { program?: number }) {
             <div><dt>Bounty held for you</dt><dd>{amount(tier < p.pool ? tier : p.pool, p.token)}</dd></div>
             <div><dt>Your deposit</dt><dd>{amount(p.policy.stake, p.token)}</dd></div>
             <div><dt>Team must respond in</dt><dd>{span(p.policy.ack)}</dd></div>
+            <div><dt>If the team refuses</dt><dd>{!p.policy.reviewer ? "No appeal" : p.reviewer_agreed ? "You can appeal" : "Reviewer not confirmed"}</dd></div>
             <div><dt>Team's record</dt><dd><a href={`/programs/${p.id}`}>{recordLine(p, reports, now)}</a></dd></div>
           </dl>
           {p.pool < tier && <p className="warn">The pool does not cover a full {SEVERITIES[severity]!.toLowerCase()} bounty right now. You can still file.</p>}

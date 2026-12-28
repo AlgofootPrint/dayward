@@ -21,6 +21,10 @@ pub struct Policy {
     pub silence: i128,
     /// Refundable deposit a reporter puts down.
     pub stake: i128,
+    /// Someone outside the team who can overrule a refusal. Optional.
+    pub reviewer: Option<Address>,
+    /// Seconds to appeal, and then seconds for the reviewer to rule.
+    pub appeal: u64,
 }
 
 #[contracttype]
@@ -40,6 +44,8 @@ pub struct Program {
     pub reserved: i128,
     /// Entries in the findings log.
     pub logs: u32,
+    /// Whether the named reviewer has confirmed the role.
+    pub reviewer_agreed: bool,
     pub reports: u32,
 }
 
@@ -74,6 +80,14 @@ pub enum Status {
     Silent = 7,
     /// The report could not be opened after its deadline. Stake forfeited.
     Unopened = 8,
+    /// The reporter has asked the reviewer to overrule a refusal.
+    Appealed = 9,
+    /// The reviewer overruled the program. Bounty paid.
+    AppealWon = 10,
+    /// The reviewer agreed with the program. The appeal's stake went to the pool.
+    AppealLost = 11,
+    /// The reviewer missed the deadline, so the refusal stands.
+    Unreviewed = 12,
 }
 
 #[contracttype]
@@ -125,6 +139,8 @@ pub struct Report {
     pub decided_at: Option<u64>,
     pub grounds: Grounds,
     pub opened_at: Option<u64>,
+    /// While a refusal can be appealed, or an appeal decided: when that ends.
+    pub review_by: Option<u64>,
     /// The content key, once the seal has been opened on-chain.
     pub key: Option<BytesN<32>>,
 }

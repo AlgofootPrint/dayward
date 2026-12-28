@@ -15,7 +15,7 @@ try {
     console.log(`       ${step.detail}`);
     if (step.hash) console.log(`       ${explorer.tx(step.hash)}`);
   }
-  console.log(`\nPassed. ${refusals} attempts to cheat, ${refusals} refused, bounty paid.`);
+  console.log(`\nPassed. ${refusals} attempts to cheat, ${refusals} refused. Unfair refusal overruled, bounty paid.`);
 } catch (e) {
   console.error(`\nFailed: ${e instanceof Error ? e.message : e}`);
   process.exitCode = 1;
