@@ -205,8 +205,9 @@ contract tests opens a seal made by the SDK, using a real drand signature.
 - Testnet only, and not audited.
 - Programs named "(demo)", "(test)" or "(test program)" are fictional. Their transactions
   are real testnet transactions.
-- Browser flows were tested with the built-in test account. Extension wallets are
-  connected through Stellar Wallets Kit but have not been tested one by one.
+- Browser flows were tested with the built-in test account. Starting a program, filing a report
+  and acknowledging it also work with the Varial wallet (formerly Freighter). Other wallets are
+  connected through Stellar Wallets Kit but have not been tested.
 - The team's reading key and the text of its findings are kept in the browser, and so is the
   researcher's own copy of a report. Anyone who can use that browser can read them. Teams get a
   backup file, but there is no shared key for several members.
