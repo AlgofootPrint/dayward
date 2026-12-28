@@ -1,20 +1,23 @@
-import { useRef, useState } from "react";
-import { findingLeaf, merkle, randomBytes, type Program } from "dayward";
-import { Field, ReportTable } from "../ui/Bits.tsx";
+import { useEffect, useRef, useState } from "react";
+import { findingLeaf, merkle, randomBytes, Status, type Program, type Report } from "dayward";
+import { Field, Loading, ReportTable } from "../ui/Bits.tsx";
 import { Record } from "../ui/Record.tsx";
 import { useAccount } from "../lib/account.ts";
 import { useAction } from "../lib/action.tsx";
 import { reader, useChain, useLoad, useNow } from "../lib/chain.ts";
-import { amount, parseAmount, SEVERITIES, short, span, when } from "../lib/format.ts";
-import { addFindings, exportVault, importVault, toHex, useVault } from "../lib/vault.ts";
+import { amount, exactAmount, parseAmount, SEVERITIES, short, span, when } from "../lib/format.ts";
+import { claimPending, exportVault, importVault, prepareFindings, toHex, useVault } from "../lib/vault.ts";
 
 export function ProgramPage({ id }: { id: number }) {
   const { programs, reports, loaded } = useChain();
   const account = useAccount();
   const p = programs[id];
   const now = useNow(5000);
-  const logs = useLoad(p ? `${id}:${p.logs}` : null, () => reader.logs(id));
-  if (!p) return <div className="page"><h1>{loaded ? "There is no such program" : "Reading the ledger…"}</h1></div>;
+  const logs = useLoad(p ? `${id}:${p.logs}` : null, () => reader.logs(p!));
+  useEffect(() => {
+    if (p) claimPending(p, logs.data);
+  }, [p, logs.data]);
+  if (!p) return loaded ? <div className="page"><h1>There is no such program</h1></div> : <Loading />;
   const own = account?.signer.address === p.owner;
   const { policy } = p;
   const mine = reports.filter((r) => r.program === id).reverse();
@@ -38,6 +41,7 @@ export function ProgramPage({ id }: { id: number }) {
       {own && <TeamTools program={p} />}
       <Record program={p} reports={reports} now={now} />
       <Reviewer program={p} />
+      {account?.signer.address === policy.reviewer && <Appeals reports={reports.filter((r) => r.program === p.id && r.status === Status.Appealed)} />}
       <div className="cols">
         <section>
           <h2>Bounties</h2>
@@ -72,24 +76,36 @@ export function ProgramPage({ id }: { id: number }) {
   );
 }
 
+function Appeals({ reports }: { reports: Report[] }) {
+  return (
+    <section>
+      <h2>Appeals waiting for you</h2>
+      {!reports.length && <p className="muted">None right now.</p>}
+      <ul>
+        {reports.map((r) => <li key={r.id}><a href={`/reports/${r.id}`}>Report {r.id}</a>, rule by {when(r.review_by!)}</li>)}
+      </ul>
+    </section>
+  );
+}
+
 function Reviewer({ program: p }: { program: Program }) {
   const { reviewer, appeal } = p.policy;
   return (
     <section>
-      <h2>If the team refuses</h2>
+      <h2>If you disagree with the team</h2>
       {reviewer ? (
         <div className="cols reviewer">
           <div>
-            <p>The researcher has {span(appeal)} to appeal to a reviewer, who then has {span(appeal)} to order payment. The bounty stays held until then.</p>
+            <p>A refusal, a lower severity or no answer at all can be appealed for {span(appeal)} after the report is public. The reviewer then has {span(appeal)} to order payment. The bounty stays held until then.</p>
             <p className="muted">The team chose the reviewer, so check who it is.</p>
           </div>
           <div>
             <p className="mono wrap">{reviewer}</p>
-            <p className={p.reviewer_agreed ? "good" : "bad"}>{p.reviewer_agreed ? "The reviewer has confirmed the role." : "The reviewer has not confirmed the role yet. If they never answer, refusals stand."}</p>
+            <p className={p.reviewer_agreed ? "good" : "bad"}>{p.reviewer_agreed ? "The reviewer has confirmed the role." : "The reviewer has not confirmed the role yet. If they never answer, the team's decision stands."}</p>
           </div>
         </div>
       ) : (
-        <p>The refusal is final. This team has not named anyone who can overrule it.</p>
+        <p>The team's decision is final. It has not named anyone who can overrule it.</p>
       )}
     </section>
   );
@@ -101,7 +117,7 @@ function Agree({ program: p }: { program: Program }) {
   return (
     <section className="panel">
       <h2>This team named you as its reviewer</h2>
-      <p>You would decide appeals against its refusals. Your rulings are public and final.</p>
+      <p>You would decide appeals against its decisions. Your rulings are public and final.</p>
       <div className="actions">
         <button className="button" disabled={action.busy} onClick={() => action.run("Confirming", "Confirmed.", async () => client.agreeToReview(p.id))}>Confirm that I will review</button>
       </div>
@@ -125,14 +141,13 @@ function TeamTools({ program: p }: { program: Program }) {
       const salts = texts.map(() => randomBytes(32));
       const leaves = texts.map((t, i) => findingLeaf(p.id, salts[i]!, t));
       const { root, paths } = merkle(leaves);
-      const receipt = await client.log(p.id, root);
-      addFindings(p.id, texts.map((t, i) => ({
-        log: receipt.value,
+      prepareFindings(root, texts.map((t, i) => ({
         text: t,
         salt: toHex(salts[i]!),
         leaf: toHex(leaves[i]!),
         path: paths[i]!.map(toHex),
       })));
+      const receipt = await client.log(p.id, root);
       setText("");
       return receipt;
     });
@@ -158,26 +173,25 @@ function TeamTools({ program: p }: { program: Program }) {
             <button className="button" disabled={action.busy || !sum} onClick={() => action.run("Adding funds", "Funds added.", async () => client.fund(p.id, parseAmount(sum)))}>Add to pool</button>
             <button className="button quiet" disabled={action.busy || !sum} onClick={() => action.run("Withdrawing", "Withdrawn.", async () => client.withdraw(p.id, parseAmount(sum)))}>Withdraw</button>
           </div>
-          <p className="hint">You can withdraw up to {amount(p.pool, p.token)}. Money held for open reports stays.</p>
+          <p className="hint">You can withdraw up to {exactAmount(p.pool, p.token)}. Money held for open reports stays.</p>
         </form>
       </div>
       {action.status}
       <div className="vault">
-        {vault ? (
-          <>
-            <p>This browser holds the key that reads your reports, and {vault.findings.length} logged finding{vault.findings.length === 1 ? "" : "s"}. If you lose them, you cannot read reports early or prove a duplicate.</p>
-            <button className="button small quiet" onClick={() => exportVault(vault)}>Save a private backup</button>
-          </>
-        ) : (
-          <>
-            <p>This browser does not hold this program's private key. Load the backup file to read reports and prove duplicates.</p>
-            <input ref={file} type="file" accept="application/json" hidden onChange={(e) => {
-              const chosen = e.target.files?.[0];
-              if (chosen) void action.run("Loading", "Backup loaded.", () => importVault(chosen, p.id));
-            }} />
-            <button className="button small" onClick={() => file.current?.click()}>Load backup</button>
-          </>
-        )}
+        <p>
+          {vault
+            ? `This browser holds the key that reads your reports, and ${vault.findings.length} logged finding${vault.findings.length === 1 ? "" : "s"}. If you lose them, you cannot read reports early or prove a duplicate.`
+            : "This browser does not hold this program's private key. Load the backup file to read reports and prove duplicates."}
+        </p>
+        <input ref={file} type="file" accept="application/json" hidden onChange={(e) => {
+          const chosen = e.target.files?.[0];
+          e.target.value = "";
+          if (chosen) void action.run("Loading", "Backup loaded.", () => importVault(chosen, p));
+        }} />
+        <div className="actions">
+          {vault && <button className="button small quiet" onClick={() => exportVault(vault)}>Save a private backup</button>}
+          <button className="button small quiet" onClick={() => file.current?.click()}>Load a backup</button>
+        </div>
       </div>
     </section>
   );

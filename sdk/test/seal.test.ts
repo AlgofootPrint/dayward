@@ -14,8 +14,8 @@ const BEACON = hexToBytes(
 );
 const report = { title: "Fee rounding", body: "Rounds down.\nÜnïcode survives." };
 const team = newTeamKey();
-const make = () =>
-  sealReport({ report, notes: "poc", program: 7, round: ROUND, teamKey: team.public });
+const place = { program: 7, round: ROUND, author: "GAUTHOR" };
+const make = () => sealReport({ report, notes: "poc", ...place, teamKey: team.public });
 
 test("a real beacon verifies, a neighbouring round's does not", () => {
   assert.ok(verifyBeacon(ROUND, BEACON));
@@ -29,7 +29,7 @@ test("rounds and times convert both ways", () => {
 });
 
 test("the public can open a report with the beacon", () => {
-  assert.deepEqual(openWithBeacon(make(), BEACON, 7, ROUND).report, report);
+  assert.deepEqual(openWithBeacon(make(), BEACON, place).report, report);
 });
 
 test("drand's own library decrypts our seal", async () => {
@@ -40,7 +40,7 @@ test("drand's own library decrypts our seal", async () => {
 });
 
 test("the team reads it early and can prove the public will too", () => {
-  const view = openAsTeam(make(), team.secret, 7, ROUND);
+  const view = openAsTeam(make(), team.secret, place);
   assert.deepEqual(view.report, report);
   assert.equal(view.notes, "poc");
   assert.ok(view.opensOnTime);
@@ -49,15 +49,21 @@ test("the team reads it early and can prove the public will too", () => {
 test("the team is warned when the public seal is a dud", () => {
   const seal = make();
   seal.v[0]! ^= 1;
-  assert.equal(openAsTeam(seal, team.secret, 7, ROUND).opensOnTime, false);
-  assert.throws(() => openWithBeacon(seal, BEACON, 7, ROUND), /does not open/);
+  assert.equal(openAsTeam(seal, team.secret, place).opensOnTime, false);
+  assert.throws(() => openWithBeacon(seal, BEACON, place), /does not open/);
 });
 
 test("a seal is bound to its program, round and recipient", () => {
   const seal = make();
-  assert.throws(() => openWithBeacon(seal, BEACON, 8, ROUND));
-  assert.throws(() => openAsTeam(seal, team.secret, 7, ROUND + 1));
-  assert.throws(() => openAsTeam(seal, newTeamKey().secret, 7, ROUND));
+  assert.throws(() => openWithBeacon(seal, BEACON, { ...place, program: 8 }));
+  assert.throws(() => openAsTeam(seal, team.secret, { ...place, round: ROUND + 1 }));
+  assert.throws(() => openAsTeam(seal, newTeamKey().secret, place));
+});
+
+test("a copied seal cannot be read as someone else's report", () => {
+  const thief = { ...place, author: "GTHIEF" };
+  assert.throws(() => openAsTeam(make(), team.secret, thief));
+  assert.throws(() => openWithBeacon(make(), BEACON, thief));
 });
 
 test("a lying or dead relay is skipped", async () => {

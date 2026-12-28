@@ -5,10 +5,19 @@ export const SEVERITIES = ["Low", "Medium", "High", "Critical"] as const;
 const XLM = nativeToken(network);
 
 export function amount(value: bigint, token = XLM): string {
-  const whole = Number(value) / 1e7;
-  const text = whole.toLocaleString("en-US", { maximumFractionDigits: 2 });
+  // Rounded down, so nothing shown is more than there is. Tiny amounts in full.
+  return exactAmount(value >= 100_000n ? (value / 100_000n) * 100_000n : value, token);
+}
+
+/** All seven decimals, for limits someone might type back in. */
+export function exactAmount(value: bigint, token = XLM): string {
+  const part = String(value % 10_000_000n).padStart(7, "0").replace(/0+$/, "");
+  const text = (value / 10_000_000n).toLocaleString("en-US") + (part && `.${part}`);
   return `${text} ${token === XLM ? "XLM" : short(token)}`;
 }
+
+/** Programs made by `npm run verify`, the Proof page or a test, by their label. */
+export const isTestRun = (p: Program | undefined) => !!p && /\((test|test program)\)\s*$/i.test(p.name);
 
 export function parseAmount(text: string): bigint {
   const clean = text.trim().replaceAll(",", "");
@@ -16,6 +25,11 @@ export function parseAmount(text: string): bigint {
   const [whole, part = ""] = clean.split(".");
   return BigInt(whole!) * 10_000_000n + BigInt(part.padEnd(7, "0"));
 }
+
+/** Shows characters that reorder text as their code, so a title cannot be made to
+ *  read as something else. */
+export const plain = (text: string) =>
+  text.replace(/[\u202A-\u202E\u2066-\u2069]/g, (c) => `[U+${c.charCodeAt(0).toString(16).toUpperCase()}]`);
 
 export const short = (id: string) => `${id.slice(0, 4)}…${id.slice(-4)}`;
 
@@ -56,6 +70,13 @@ export function clock(seconds: number): string {
   return days ? `${days}d ${rest}` : rest;
 }
 
+/** "1d 11h", "3h 20m", "5m". */
+export function brief(seconds: number): string {
+  const m = Math.max(0, Math.ceil(seconds / 60));
+  const [d, h] = [Math.floor(m / 1440), Math.floor(m / 60) % 24];
+  return d ? `${d}d ${h}h` : h ? `${h}h ${m % 60}m` : `${m}m`;
+}
+
 export const REASONS: Record<Reason, string> = {
   [Reason.NotReproducible]: "Could not reproduce",
   [Reason.OutOfScope]: "Out of scope",
@@ -70,11 +91,12 @@ export const STATUS: Record<Status, { label: string; tone: "wait" | "good" | "ba
   [Status.DuplicateClaimed]: { label: "Called a duplicate", tone: "wait" },
   [Status.DuplicateProven]: { label: "Proven duplicate", tone: "plain" },
   [Status.DuplicateUnproven]: { label: "Unproven duplicate, paid", tone: "good" },
-  [Status.Silent]: { label: "No answer, fee paid", tone: "bad" },
-  [Status.Unopened]: { label: "Could not be opened", tone: "bad" },
+  [Status.Silent]: { label: "No answer in time", tone: "bad" },
+  [Status.Unopened]: { label: "Not opened in time", tone: "bad" },
   [Status.Appealed]: { label: "Under appeal", tone: "wait" },
   [Status.AppealWon]: { label: "Overruled, paid", tone: "good" },
-  [Status.AppealLost]: { label: "Refusal upheld", tone: "plain" },
+  [Status.AppealLost]: { label: "Team upheld on appeal", tone: "plain" },
+  [Status.Reduced]: { label: "Paid at a lower severity", tone: "plain" },
   [Status.Unreviewed]: { label: "Appeal not answered", tone: "bad" },
 };
 
@@ -91,12 +113,17 @@ export function nextDeadline(r: Report, p: Program): { at: number; what: string 
         const from = Math.max(Number(r.opened_at), Number(r.opens_at));
         return { at: from + grace, what: "The team has to publish its prior finding" };
       }
-      return { at: Number(r.opens_at) + grace, what: "Someone has to open the report" };
+      return { at: Number(r.opens_at) + grace, what: "Someone has to record the opening" };
     case Status.Declined:
     case Status.DuplicateProven:
       if (r.review_by) return { at: Number(r.review_by), what: "The researcher can appeal" };
       if (r.opened_at) return null;
-      return { at: Number(r.opens_at) + grace, what: "Someone has to open the report" };
+      return { at: Number(r.opens_at) + grace, what: "Someone has to record the opening" };
+    case Status.Reduced:
+    case Status.Silent:
+      if (r.review_by) return { at: Number(r.review_by), what: "The researcher can appeal" };
+      if (r.reserved === 0n) return null;
+      return { at: Number(r.opens_at) + grace, what: "Someone has to record the opening" };
     case Status.Appealed:
       return { at: Number(r.review_by), what: "The reviewer has to rule" };
     default:

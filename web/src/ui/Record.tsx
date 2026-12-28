@@ -4,8 +4,9 @@ import { amount } from "../lib/format.ts";
 
 const OUTCOMES = [
   ["accepted", "Accepted and paid", "paid"],
+  ["reduced", "Paid at a lower severity", "reduced"],
   ["unprovenDuplicates", "Called a duplicate, not proven", "unproven"],
-  ["overruled", "Refused, then overruled", "overruled"],
+  ["overruled", "Overruled by the reviewer", "overruled"],
   ["provenDuplicates", "Called a duplicate, proven", "proven"],
   ["declined", "Declined, nothing paid", "declined"],
   ["ignored", "Let the deadline pass", "ignored"],
@@ -46,5 +47,6 @@ export function Record({ program, reports, now }: { program: Program; reports: R
 export function recordLine(program: Program, reports: Report[], now: number): string {
   const r = teamRecord(program, reports, now);
   if (!r.finished) return "No outcomes yet";
-  return `${r.accepted + r.unprovenDuplicates + r.provenDuplicates} of ${r.finished} paid or proven`;
+  const fair = `${r.accepted + r.provenDuplicates} of ${r.finished} paid in full or proven`;
+  return r.overruled ? `${fair}, ${r.overruled} overruled` : fair;
 }

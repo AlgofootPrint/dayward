@@ -5,13 +5,19 @@ export * from "./findings.ts";
 export * from "./lifecycle.ts";
 export * from "./network.ts";
 export * from "./record.ts";
+export { Unconfirmed, type Receipt } from "./send.ts";
 export {
   decryptReport,
+  MAX_BYTES,
   newTeamKey,
+  notesSize,
   openAsTeam,
   openWithBeacon,
+  placeOf,
+  reportSize,
   sealReport,
   teamPublicKey,
+  type Place,
   type ReportText,
   type Secrets,
   type TeamView,

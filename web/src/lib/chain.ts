@@ -16,19 +16,29 @@ interface Chain {
 const store = createStore<Chain>({ programs: [], reports: [], loaded: false, error: null });
 export const useChain = store.use;
 
+let polls = 0;
+async function read() {
+  try {
+    const { programs: some, reports: many } = await reader.counts();
+    // Settled reports hardly ever change, so most polls skip them.
+    const known = polls++ % 10 ? store.get().reports : [];
+    const [programs, reports] = await Promise.all([reader.programs(some), reader.reports(many, known)]);
+    store.set({ programs, reports, loaded: true, error: null });
+  } catch {
+    store.set({ ...store.get(), error: "Stellar testnet is not answering. Retrying." });
+  }
+}
+
 let inFlight: Promise<void> | null = null;
 export function refresh(): Promise<void> {
-  inFlight ??= (async () => {
-    try {
-      const [programs, reports] = await Promise.all([reader.programs(), reader.reports()]);
-      store.set({ programs, reports, loaded: true, error: null });
-    } catch {
-      store.set({ ...store.get(), error: "Stellar testnet is not answering. Retrying." });
-    } finally {
-      inFlight = null;
-    }
-  })();
+  inFlight ??= read().finally(() => (inFlight = null));
   return inFlight;
+}
+
+/** A poll that was already under way may have read the ledger before the write. */
+export async function refreshAfterWrite(): Promise<void> {
+  await inFlight;
+  await refresh();
 }
 
 export function useChainPolling() {

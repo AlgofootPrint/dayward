@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { Component, useEffect, useRef, type ReactNode } from "react";
 import { useChainPolling } from "./lib/chain.ts";
 import { onLinkClick, usePath } from "./lib/router.ts";
 import { FileReport } from "./pages/FileReport.tsx";
@@ -21,7 +21,7 @@ function route(path: string) {
   if (section === "programs" && !id) return { title: "Programs", page: <Programs /> };
   if (section === "programs" && id === "new") return { title: "Start a program", page: <NewProgram /> };
   if (section === "programs" && numbered) return { title: `Program ${n}`, page: <ProgramPage key={n} id={n} /> };
-  if (section === "file") return { title: "File a report", page: <FileReport program={numbered ? n : undefined} /> };
+  if (section === "file") return { title: "File a report", page: <FileReport key={id} program={numbered ? n : undefined} /> };
   if (section === "proof") return { title: "Proof", page: <Proof /> };
   return { title: "Not found", page: <NotFound /> };
 }
@@ -37,7 +37,33 @@ function NotFound() {
 
 export function App() {
   useChainPolling();
-  const { title, page } = route(usePath());
+  const path = usePath();
+  const { title, page } = route(path);
   useEffect(() => void (document.title = `${title} · Dayward`), [title]);
-  return <div onClick={onLinkClick}><Shell>{page}</Shell></div>;
+  // A new page replaces the link that was focused, so move focus to the content.
+  const shown = useRef(path);
+  useEffect(() => {
+    if (shown.current !== path) document.getElementById("main")?.focus({ preventScroll: true });
+    shown.current = path;
+  }, [path]);
+  return (
+    <div onClick={onLinkClick}>
+      <Shell title={title}><Boundary key={path}>{page}</Boundary></Shell>
+    </div>
+  );
+}
+
+/** One broken page should not blank the whole site. */
+class Boundary extends Component<{ children: ReactNode }> {
+  override state = { failed: false };
+  static getDerivedStateFromError = () => ({ failed: true });
+  override render() {
+    if (!this.state.failed) return this.props.children;
+    return (
+      <div className="page narrow">
+        <h1>This page stopped working</h1>
+        <p>Nothing on the ledger has changed. <a href={location.pathname} target="_self">Reload the page</a></p>
+      </div>
+    );
+  }
 }

@@ -4,7 +4,7 @@ export const TESTNET: Network = {
   name: "testnet",
   rpcUrl: "https://soroban-testnet.stellar.org",
   passphrase: "Test SDF Network ; September 2015",
-  contractId: "CDOYSMJJUW4P3OPZ6YBNDFB6Y524UX3DPOH3T3UH7UAFHPRX4W63AE3F",
+  contractId: "CBZOFSNBGGRNZKOKPKBBY7RTYI76IIUJGTBF7IP5JETGKSVTIBW24LV6",
 };
 
 export const explorer = {

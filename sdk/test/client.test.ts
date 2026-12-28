@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { explain, Refused } from "../src/client.ts";
+import { nativeToScVal, StrKey } from "@stellar/stellar-sdk";
+import { explain, Refused, unwrap } from "../src/client.ts";
 
 test("contract refusals keep their code", () => {
   const e = explain("HostError: Error(Contract, #10)\nEvent log: ...");
@@ -10,9 +11,23 @@ test("contract refusals keep their code", () => {
 });
 
 test("a token's error is not mistaken for ours", () => {
-  const e = explain("HostError: Error(Contract, #10)\n balance is not sufficient to spend");
-  assert.ok(!(e instanceof Refused));
-  assert.match(e.message, /does not hold enough/);
+  const id = (n: number) => ({ value: new Uint8Array(32).fill(n) });
+  const us = StrKey.encodeContract(id(1).value);
+  // The shape a node returns: the contract that failed first, then its callers.
+  const failure = (...contracts: number[]) => ({
+    simulation: {
+      error: "HostError: Error(Contract, #10)",
+      events: contracts.map((n) => ({
+        event: { contractId: id(n), body: { v0: { topics: [nativeToScVal("error", { type: "symbol" })] } } },
+      })),
+    },
+  }) as unknown as Parameters<typeof unwrap>[0];
+  assert.throws(() => unwrap(failure(2, 1, 1), us), /does not hold enough/);
+  assert.throws(() => unwrap(failure(1), us), (e) => e instanceof Refused && e.code === "NotPrior");
+});
+
+test("being offline is not blamed on the account", () => {
+  assert.match(explain(new TypeError("Failed to fetch")).message, /could not be reached/);
 });
 
 test("anything else stays short and readable", () => {

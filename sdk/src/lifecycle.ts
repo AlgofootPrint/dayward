@@ -2,9 +2,10 @@
  * One dispute from start to finish, on testnet, with real transactions.
  *
  * A team receives a critical report and tries to avoid paying: pulling the money,
- * backdating a finding, opening the report early, and finally publishing an
- * unrelated finding as if it were a duplicate. That last one gets past the
- * contract, which cannot compare bugs, so the researcher appeals to the reviewer.
+ * backdating a finding, opening the report early, and publishing an unrelated
+ * finding as if it were a duplicate. That last one gets past the contract, which
+ * cannot compare bugs, so the researcher appeals. The team then tries to buy its way
+ * out of the appeal, and the reviewer orders full payment.
  * The script plays all three roles. Used by the site and `npm run verify`.
  */
 import { bytesToHex, randomBytes } from "./bytes.ts";
@@ -16,12 +17,12 @@ import {
   newTestAccount,
   Refused,
   type Network,
-  type Receipt,
 } from "./client.ts";
 import { fetchBeacon, roundAt, timeOfRound } from "./drand.ts";
 import { findingLeaf } from "./findings.ts";
 import { Status } from "./generated/types.ts";
 import { newTeamKey, openAsTeam, openWithBeacon, sealReport } from "./seal.ts";
+import type { Receipt } from "./send.ts";
 
 export interface Step {
   /** `refused` steps are attempts the contract is supposed to turn down. */
@@ -100,25 +101,25 @@ export async function* runDispute(network: Network): AsyncGenerator<Step> {
   yield step("team", "Logs a finding it already knows", "Only the hash and the time go on-chain.", logged);
 
   const round = roundAt(now() + 75);
+  const place = { program, round, author: researcher.address! };
   const seal = sealReport({
     report: {
       title: "Anyone can drain the pool through a reentrant callback",
       body: "withdraw() calls the token before updating shares. A malicious token re-enters and withdraws twice.",
     },
     notes: "Proof of concept, for the team only.",
-    program,
-    round,
+    ...place,
     teamKey: teamKey.public,
   });
   const before = await balanceOf(network, researcher.address!);
-  const filed = await researcher.file(program, 3, round, seal);
+  const filed = await researcher.file(program, 3, round, seal, 1000n * XLM);
   const report = filed.value;
   yield {
     ...step("researcher", "Files a critical report", `Sealed to drand round ${round}. 1,000 XLM is now held.`, filed),
     report,
   };
 
-  const view = openAsTeam(await team.seal(report), teamKey.secret, program, round);
+  const view = openAsTeam(await team.seal(report), teamKey.secret, place);
   if (!view.opensOnTime) throw new Error("The seal should have checked out");
   yield {
     kind: "done",
@@ -156,7 +157,7 @@ export async function* runDispute(network: Network): AsyncGenerator<Step> {
 
   yield* waitUntil(timeOfRound(round) + 2, "Waiting for the deadline");
   const beacon = await fetchBeacon(round);
-  const opened = openWithBeacon(await researcher.seal(report), beacon, program, round);
+  const opened = openWithBeacon(await researcher.seal(report), beacon, place);
   const wrong = { ...opened, key: randomBytes(32) };
   yield {
     kind: "refused",
@@ -177,6 +178,10 @@ export async function* runDispute(network: Network): AsyncGenerator<Step> {
     "Appeals",
     "Both texts are public now, so anyone can see they are different bugs.",
     await researcher.appeal(report),
+  );
+  yield refused(
+    "Offers 10 XLM to make the appeal go away",
+    await mustRefuse("TooLow", () => team.accept(report, 0)),
   );
   const ruling = await reviewer.rule(report, 3);
   const final = await researcher.report(report);

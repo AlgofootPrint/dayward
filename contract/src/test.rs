@@ -2,12 +2,14 @@
 extern crate std;
 
 use soroban_sdk::{
-    testutils::{Address as _, Ledger, MockAuth, MockAuthInvoke},
+    testutils::{
+        storage::Persistent as _, Address as _, IssuerFlags, Ledger, MockAuth, MockAuthInvoke,
+    },
     token::{StellarAssetClient, TokenClient},
     vec, Address, Bytes, BytesN, Env, IntoVal, String, Vec,
 };
 
-use crate::{drand, Dayward, DaywardClient, Error, Policy, Reason, Seal, Status};
+use crate::{drand, Dayward, DaywardClient, Error, Grounds, Key, Policy, Reason, Seal, Status};
 
 /// Decodes a hex literal at compile time, for the generated fixture.
 const fn hex<const N: usize, const M: usize>(s: &[u8; M]) -> [u8; N] {
@@ -93,7 +95,9 @@ impl World {
         env.ledger().set_timestamp(opens_at - 48 * HOUR);
         let app = DaywardClient::new(&env, &env.register(Dayward, ()));
         let issuer = Address::generate(&env);
-        let asset = env.register_stellar_asset_contract_v2(issuer).address();
+        let contract = env.register_stellar_asset_contract_v2(issuer);
+        contract.issuer().set_flag(IssuerFlags::RevocableFlag);
+        let asset = contract.address();
         let owner = Address::generate(&env);
         let reporter = Address::generate(&env);
         StellarAssetClient::new(&env, &asset).mint(&owner, &FUNDS);
@@ -137,6 +141,7 @@ impl World {
                 &severity,
                 &fixture::ROUND,
                 &sealed(&self.env),
+                &0,
             )
             .ok()
             .map(|id| id.unwrap())
@@ -149,6 +154,7 @@ impl World {
             &severity,
             &fixture::ROUND,
             &sealed(&self.env),
+            &0,
         )
     }
 
@@ -239,9 +245,18 @@ impl World {
             assert_eq!(p.reserved, held);
             owed += p.pool + p.reserved;
         }
-        owed += (0..reports)
-            .map(|r| self.app.report(&r).stake)
-            .sum::<i128>();
+        let reports: std::vec::Vec<_> = (0..reports).map(|r| self.app.report(&r)).collect();
+        owed += reports.iter().map(|r| r.stake).sum::<i128>();
+        let mut people: std::vec::Vec<_> = reports.iter().map(|r| &r.reporter).collect();
+        people.dedup();
+        owed += self.env.as_contract(&self.app.address, || {
+            let store = self.env.storage().persistent();
+            let key = |to: &Address| Key::Owed(self.token.address.clone(), to.clone());
+            people
+                .iter()
+                .map(|to| store.get::<_, i128>(&key(to)).unwrap_or(0))
+                .sum::<i128>()
+        });
         assert_eq!(self.token.balance(&self.app.address), owed);
     }
 }
@@ -284,9 +299,9 @@ fn opening_fits_well_inside_mainnet_limits() {
 #[test]
 fn a_beacon_for_another_round_is_rejected() {
     let w = World::new();
-    let id = w
-        .app
-        .file(&w.reporter, &0, &0, &(fixture::ROUND + 1), &sealed(&w.env));
+    w.wait(drand::PERIOD);
+    let round = fixture::ROUND + 1;
+    let id = w.app.file(&w.reporter, &0, &0, &round, &sealed(&w.env), &0);
     assert_eq!(w.open(id), Err(Error::BadBeacon));
 }
 
@@ -316,7 +331,7 @@ fn a_seal_with_a_swapped_u_cannot_be_opened() {
     let mut seal = sealed(&w.env);
     // Any other valid point: the beacon public key's generator, G2.
     seal.u = BytesN::from_array(&w.env, &[0; 192]);
-    let id = w.app.file(&w.reporter, &0, &0, &fixture::ROUND, &seal);
+    let id = w.app.file(&w.reporter, &0, &0, &fixture::ROUND, &seal, &0);
     assert_eq!(w.open(id), Err(Error::BadKey));
 }
 
@@ -328,11 +343,14 @@ fn accepting_pays_at_once_and_returns_the_stake() {
     let id = w.file(3);
     assert_eq!(w.earned(), -STAKE);
     w.app.acknowledge(&id);
-    w.app.accept(&id, &2);
+    w.app.accept(&id, &3);
     let r = w.app.report(&id);
-    assert_eq!((r.status, r.severity, r.paid), (Status::Accepted, 2, 2_000));
-    assert_eq!(w.earned(), 2_000);
-    assert_eq!(w.app.program(&0).pool, FUNDS - 2_000);
+    assert_eq!(
+        (r.status, r.severity, r.paid),
+        (Status::Accepted, 3, 10_000)
+    );
+    assert_eq!(w.earned(), 10_000);
+    assert_eq!(w.app.program(&0).pool, FUNDS - 10_000);
     w.check_solvent();
 }
 
@@ -516,12 +534,21 @@ fn a_report_nobody_can_open_forfeits_its_stake() {
 #[test]
 fn the_embargo_cannot_be_shorter_than_promised() {
     let w = World::new();
-    let try_round = |round: u64| flat(w.app.try_file(&w.reporter, &0, &0, &round, &sealed(&w.env)));
+    let try_round = |round: u64| {
+        flat(
+            w.app
+                .try_file(&w.reporter, &0, &0, &round, &sealed(&w.env), &0),
+        )
+    };
     let soonest = fixture::ROUND - 24 * HOUR / drand::PERIOD;
     assert_eq!(try_round(soonest - 1), Err(Error::BadRound));
     assert_eq!(try_round(0), Err(Error::BadRound));
     assert_eq!(try_round(u64::MAX), Err(Error::BadRound));
-    assert_eq!(try_round(soonest), Ok(0));
+    // Nor much longer, or a filing could tie up its bounty for months.
+    w.wait(drand::PERIOD);
+    let latest = fixture::ROUND + 1;
+    assert_eq!(try_round(latest + 1), Err(Error::BadRound));
+    assert_eq!(try_round(latest), Ok(0));
 }
 
 // ---- Input checks and authorisation ------------------------------------------
@@ -540,7 +567,7 @@ fn bad_policies_are_rejected() {
             ..good.clone()
         },
         Policy {
-            prove: 0,
+            prove: 59,
             ..good.clone()
         },
         Policy {
@@ -584,7 +611,9 @@ fn oversized_and_empty_reports_are_rejected() {
     for len in [0, 16_385] {
         let mut seal = sealed(&w.env);
         seal.ciphertext = Bytes::from_slice(&w.env, &std::vec![1; len]);
-        let got = w.app.try_file(&w.reporter, &0, &0, &fixture::ROUND, &seal);
+        let got = w
+            .app
+            .try_file(&w.reporter, &0, &0, &fixture::ROUND, &seal, &0);
         assert_eq!(got, Err(Ok(Error::TooLarge)));
     }
 }
@@ -646,7 +675,7 @@ fn a_seal_can_be_filed_once_per_author() {
     let id = w.file(3);
     let again = w
         .app
-        .try_file(&w.reporter, &0, &3, &fixture::ROUND, &sealed(&w.env));
+        .try_file(&w.reporter, &0, &3, &fixture::ROUND, &sealed(&w.env), &0);
     assert_eq!(again, Err(Ok(Error::AlreadyFiled)));
     // Someone copying the seal gets their own entry and cannot displace the first.
     let copy = w.file_as_stranger(3).unwrap();
@@ -799,11 +828,266 @@ fn a_team_cannot_review_itself() {
         .try_register(&w.owner, &w.token.address, &s("a"), &s(""), &key, &terms);
     assert_eq!(own, Err(Ok(Error::BadPolicy)));
     terms.reviewer = Some(w.reporter.clone());
-    terms.appeal = 0;
+    terms.appeal = 59;
     let no_time = w
         .app
         .try_register(&w.owner, &w.token.address, &s("a"), &s(""), &key, &terms);
     assert_eq!(no_time, Err(Ok(Error::BadPolicy)));
+}
+
+// ---- Paying less than was promised --------------------------------------------
+
+#[test]
+fn a_token_payment_is_no_way_out_of_an_appeal_or_a_claim() {
+    // Under appeal.
+    let w = World::reviewed(APPEAL);
+    let id = w.declined_and_public();
+    assert_eq!(flat(w.app.try_accept(&id, &0)), Err(Error::TooLow));
+    w.app.appeal(&id);
+    assert_eq!(flat(w.app.try_accept(&id, &2)), Err(Error::TooLow));
+    w.app.rule(&id, &Some(3));
+    assert_eq!(w.earned(), TIERS[3]);
+    w.check_solvent();
+
+    // Under an unproven duplicate claim.
+    let w = World::new();
+    let log = w.log_batch();
+    w.wait(1);
+    let id = w.file(3);
+    w.claim(id, log, 0).unwrap();
+    w.at(w.opens_at);
+    w.open(id).unwrap();
+    w.wait(12 * HOUR + 1);
+    assert_eq!(flat(w.app.try_accept(&id, &0)), Err(Error::TooLow));
+    w.app.settle(&id);
+    assert_eq!(w.earned(), TIERS[3]);
+    w.check_solvent();
+}
+
+#[test]
+fn a_lower_tier_is_paid_now_and_the_rest_can_be_appealed() {
+    let w = World::reviewed(APPEAL);
+    let id = w.file(3);
+    w.app.accept(&id, &0);
+    let r = w.app.report(&id);
+    assert_eq!((r.status, r.claimed, r.severity), (Status::Reduced, 3, 0));
+    assert_eq!((r.paid, r.reserved), (100, 9_900));
+    assert_eq!(w.earned(), 100);
+    w.check_solvent();
+    assert_eq!(flat(w.app.try_appeal(&id)), Err(Error::WrongStatus));
+    assert_eq!(w.app.try_settle(&id), Err(Ok(Error::TooEarly)));
+    w.at(w.opens_at);
+    w.open(id).unwrap();
+    w.app.appeal(&id);
+    // The ruling has to be worth more than what was already paid.
+    assert_eq!(flat(w.app.try_rule(&id, &Some(0))), Err(Error::BadSeverity));
+    w.app.rule(&id, &Some(2));
+    let r = w.app.report(&id);
+    assert_eq!(
+        (r.status, r.paid, r.reserved),
+        (Status::AppealWon, 2_000, 0)
+    );
+    assert_eq!(w.earned(), 2_000);
+    w.check_solvent();
+}
+
+#[test]
+fn a_lower_tier_nobody_appeals_frees_the_rest() {
+    // Never appealed.
+    let w = World::reviewed(APPEAL);
+    let id = w.file(3);
+    w.app.accept(&id, &1);
+    w.at(w.opens_at);
+    w.open(id).unwrap();
+    w.wait(APPEAL + 1);
+    assert_eq!(w.app.settle(&id), Status::Reduced);
+    assert_eq!(w.app.program(&0).reserved, 0);
+    assert_eq!(w.app.try_settle(&id), Err(Ok(Error::WrongStatus)));
+    w.check_solvent();
+
+    // Never even opened.
+    let w = World::reviewed(APPEAL);
+    let id = w.file(3);
+    w.app.accept(&id, &1);
+    w.at(w.opens_at + 12 * HOUR + 1);
+    assert_eq!(w.app.settle(&id), Status::Reduced);
+    assert_eq!(w.app.try_settle(&id), Err(Ok(Error::WrongStatus)));
+    assert_eq!((w.earned(), w.app.program(&0).reserved), (500, 0));
+    w.check_solvent();
+
+    // Nobody to appeal to.
+    let w = World::new();
+    let id = w.file(3);
+    w.app.accept(&id, &1);
+    assert_eq!(w.app.report(&id).status, Status::Reduced);
+    assert_eq!(w.app.program(&0).reserved, 0);
+    w.check_solvent();
+}
+
+#[test]
+fn a_lower_tier_cannot_replace_the_silence_rules() {
+    let w = World::reviewed(APPEAL);
+    let id = w.file(3);
+    w.wait(6 * HOUR + 1);
+    assert_eq!(flat(w.app.try_accept(&id, &0)), Err(Error::TooLate));
+    w.app.accept(&id, &3);
+    assert_eq!(w.earned(), TIERS[3]);
+}
+
+#[test]
+fn silence_can_be_appealed_too() {
+    let w = World::reviewed(APPEAL);
+    let id = w.file(3);
+    w.wait(6 * HOUR + 1);
+    assert_eq!(w.app.settle(&id), Status::Silent);
+    assert_eq!(w.app.try_settle(&id), Err(Ok(Error::TooEarly)));
+    assert_eq!((w.earned(), w.app.report(&id).reserved), (50, 9_950));
+    w.at(w.opens_at);
+    w.open(id).unwrap();
+    w.app.appeal(&id);
+    w.app.rule(&id, &Some(3));
+    assert_eq!(w.earned(), TIERS[3], "the fee counts towards the bounty");
+    w.check_solvent();
+
+    // The same when the report was opened before anyone settled.
+    let w = World::reviewed(APPEAL);
+    let id = w.file(3);
+    w.app.acknowledge(&id);
+    w.at(w.opens_at + 1);
+    w.open(id).unwrap();
+    w.app.settle(&id);
+    w.app.appeal(&id);
+    w.check_solvent();
+}
+
+#[test]
+fn giving_in_later_tops_up_what_was_paid() {
+    let w = World::reviewed(APPEAL);
+    let id = w.file(3);
+    w.app.accept(&id, &0);
+    w.app.accept(&id, &3);
+    assert_eq!(w.app.report(&id).status, Status::Accepted);
+    assert_eq!(w.earned(), TIERS[3]);
+    assert_eq!(w.app.program(&0).pool, FUNDS - TIERS[3]);
+    w.check_solvent();
+}
+
+#[test]
+fn a_finding_cannot_be_published_late() {
+    let w = World::new();
+    let log = w.log_batch();
+    w.wait(1);
+    let id = w.file(3);
+    w.claim(id, log, 0).unwrap();
+    w.at(w.opens_at);
+    w.open(id).unwrap();
+    w.wait(12 * HOUR + 1);
+    assert_eq!(w.prove(id, 0), Err(Error::TooLate));
+}
+
+#[test]
+fn refusing_a_report_that_is_already_public_still_allows_an_appeal() {
+    let w = World::reviewed(APPEAL);
+    let id = w.file(3);
+    w.app.acknowledge(&id);
+    w.at(w.opens_at);
+    w.open(id).unwrap();
+    w.app.decline(&id, &Reason::NotSecurity);
+    w.app.appeal(&id);
+    w.wait(APPEAL + 1);
+    assert_eq!(w.app.settle(&id), Status::Unreviewed);
+    assert_eq!(w.app.program(&0).reserved, 0);
+    w.check_solvent();
+}
+
+#[test]
+fn a_repeat_has_to_cite_an_earlier_report_to_the_same_program() {
+    let w = World::reviewed(APPEAL);
+    let first = w.file_as_stranger(3).unwrap();
+    let same_time = w.file_as_stranger(3).unwrap();
+    let cite = |id: u32, earlier: u32| flat(w.app.try_decline_repeat(&id, &earlier));
+    assert_eq!(cite(same_time, first), Err(Error::NotPrior));
+    w.wait(1);
+    let id = w.file(3);
+    assert_eq!(cite(first, id), Err(Error::NotPrior));
+    assert_eq!(cite(id, id), Err(Error::NotPrior));
+    assert_eq!(cite(id, 99), Err(Error::NotFound));
+    let other = w.register(&policy(&w.env));
+    let elsewhere = w.app.file(
+        &w.reporter,
+        &other,
+        &0,
+        &fixture::ROUND,
+        &Seal {
+            u: BytesN::from_array(&w.env, &[1; 192]),
+            ..sealed(&w.env)
+        },
+        &0,
+    );
+    assert_eq!(cite(elsewhere, first), Err(Error::NotPrior));
+    cite(id, first).unwrap();
+    assert_eq!(w.app.report(&id).grounds, Grounds::Earlier(first));
+    w.at(w.opens_at);
+    w.open(id).unwrap();
+    w.app.appeal(&id);
+    w.app.rule(&id, &Some(3));
+    assert_eq!(w.app.report(&id).status, Status::AppealWon);
+    w.check_solvent();
+}
+
+#[test]
+fn a_reporter_who_cannot_be_paid_does_not_block_anything() {
+    let w = World::reviewed(APPEAL);
+    let admin = StellarAssetClient::new(&w.env, &w.token.address);
+    let id = w.file(3);
+    admin.set_authorized(&w.reporter, &false);
+    w.app.accept(&id, &3);
+    let owed = |who: &Address| w.app.owed(&w.token.address, who);
+    assert_eq!(owed(&w.reporter), TIERS[3] + STAKE);
+    assert_eq!(w.app.program(&0).reserved, 0);
+    w.check_solvent();
+    w.at(w.opens_at);
+    w.open(id).unwrap();
+    assert!(w.app.try_collect(&w.token.address, &w.reporter).is_err());
+    admin.set_authorized(&w.reporter, &true);
+    w.app.collect(&w.token.address, &w.reporter);
+    assert_eq!((w.earned(), owed(&w.reporter)), (TIERS[3], 0));
+    assert!(w.app.try_collect(&w.token.address, &w.reporter).is_err());
+    w.check_solvent();
+}
+
+#[test]
+fn filing_can_insist_on_the_bounty() {
+    let w = World::new();
+    w.app.withdraw(&0, &(FUNDS - 30));
+    let file = |least: i128| {
+        flat(w.app.try_file(
+            &w.reporter,
+            &0,
+            &3,
+            &fixture::ROUND,
+            &sealed(&w.env),
+            &least,
+        ))
+    };
+    assert_eq!(file(31), Err(Error::InsufficientPool));
+    assert_eq!(w.app.program(&0).pool, 30);
+    assert_eq!(file(30), Ok(0));
+}
+
+#[test]
+fn every_write_renews_storage_to_the_limit() {
+    let w = World::new();
+    w.env.ledger().with_mut(|l| l.max_entry_ttl = 3_110_400);
+    w.file(0);
+    w.env
+        .ledger()
+        .with_mut(|l| l.sequence_number += 60 * 17_280);
+    w.file_as_stranger(0).unwrap();
+    let left = w.env.as_contract(&w.app.address, || {
+        w.env.storage().persistent().get_ttl(&Key::Index(0))
+    });
+    assert!(left >= 179 * 17_280, "{left}");
 }
 
 /// Random walks over every action, checking after each step that the contract

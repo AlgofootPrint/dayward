@@ -11,12 +11,13 @@ export const PUBLIC_KEY =
 
 const DST = "BLS_SIG_BLS12381G1_XMD:SHA-256_SSWU_RO_NUL_";
 
-/** Independent operators serving the same beacon. Any one of them is enough. */
+/** Public relays of the same beacon, three run by drand and one by Cloudflare. Any
+ *  one is enough, and none can lie: every signature is checked. */
 export const RELAYS = [
   "https://api.drand.sh",
-  "https://api2.drand.sh",
-  "https://api3.drand.sh",
   "https://drand.cloudflare.com",
+  "https://api3.drand.sh",
+  "https://api2.drand.sh",
 ];
 
 /** Unix seconds at which a round is published. */
@@ -57,7 +58,7 @@ export class BeaconUnavailable extends Error {}
  */
 export async function fetchBeacon(
   round: number,
-  { relays = RELAYS, fetcher = fetch as typeof fetch, timeout = 6000 } = {},
+  { relays = RELAYS, fetcher = fetch as typeof fetch, timeout = 4000 } = {},
 ): Promise<Uint8Array> {
   if (timeOfRound(round) > Date.now() / 1000) {
     throw new BeaconUnavailable(`Round ${round} has not been published yet`);

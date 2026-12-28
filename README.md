@@ -10,16 +10,17 @@ Two things keep the team's answer honest:
 
 - **"We already knew" has to be backed up.** The team must point to an entry in its findings
   log that is older than the report, then publish that finding after the deadline. If it does
-  not, the contract pays the full bounty.
-- **A refusal can be appealed.** A program can name an independent reviewer. The bounty then
-  stays held while the researcher appeals, and the reviewer can order payment.
+  not, the contract pays out the bounty it holds.
+- **The team's decision can be appealed.** A program can name an independent reviewer. If the
+  team refuses a report, pays a lower tier or never answers, the money stays held while the
+  researcher appeals, and the reviewer can order payment.
 
 Naming a reviewer is optional, and researchers see whether a program has one before they
 file. Every program page also shows how many reports the team paid, refused or ignored.
 
-- **Contract (Stellar testnet):** [`CDOYSMJJUW4P3OPZ6YBNDFB6Y524UX3DPOH3T3UH7UAFHPRX4W63AE3F`](https://stellar.expert/explorer/testnet/contract/CDOYSMJJUW4P3OPZ6YBNDFB6Y524UX3DPOH3T3UH7UAFHPRX4W63AE3F)
-- **Deployed in:** [`3df4da6f…`](https://stellar.expert/explorer/testnet/tx/3df4da6f706dfec5a6de7f2be22b425230cb539653d84330169d5fb6b657601e)
-- **Wasm SHA-256:** `03db372840f5364202a2ecad2a60997122419aedab6ca98371283d1b59693db0`
+- **Contract (Stellar testnet):** [`CBZOFSNBGGRNZKOKPKBBY7RTYI76IIUJGTBF7IP5JETGKSVTIBW24LV6`](https://stellar.expert/explorer/testnet/contract/CBZOFSNBGGRNZKOKPKBBY7RTYI76IIUJGTBF7IP5JETGKSVTIBW24LV6)
+- **Deployed in:** [`0a2f0b94…`](https://stellar.expert/explorer/testnet/tx/0a2f0b943ae01dcbfc5a18e0887a66405451c3d87f711e16403ce02dc30c0fe9)
+- **Wasm SHA-256:** `32ba7c2d8c38c8e4ec1eb01df312b5480722a8b93eaeb3ce0e06f24b1d164575`
 - **Status:** works end to end on testnet. Not audited. Do not use it with real money.
 
 ## Who it is for
@@ -27,6 +28,26 @@ file. Every program page also shows how many reports the team paid, refused or i
 - **Security researchers**, who today cannot check a "duplicate" reply.
 - **Teams that run a bug bounty**, who can show that their duplicate decisions are
   honest without revealing unfixed bugs.
+
+**Why a team would agree.** The price is a real deadline: if the fix is late, the report comes
+out anyway. In return, an honest team can prove what it already knew, show that the bounty
+money exists before anyone files, and earn a record that nobody can edit. The team sets its own
+deadline, up to 120 days. A team that could not ship a fix in that time should not use this.
+
+## How it compares
+
+| | Check on "we already knew" | Money held up front | Report always comes out | Who settles a dispute |
+| --- | --- | --- | --- | --- |
+| [Immunefi](https://immunefi.com/rules/) | None in public | Optional [on-chain vaults](https://www.theblock.co/post/252965/immunefi-on-chain-vaults) the project controls | No, [publishing has rules](https://immunefi.com/responsible-publication-guide/) | The platform |
+| HackerOne | None in public | Not visible to researchers | No | [The platform mediates](https://www.techtarget.com/searchsecurity/news/252526562/Researchers-criticize-HackerOne-over-triage-mediation-woes) |
+| [Hats Finance](https://hats.finance) | None in public | Yes, on-chain vaults | No | A committee |
+| [Kudelski's timelocked disclosure](https://kudelskisecurity.com/research/releasing-a-timelocked-responsible-disclosure) | Not covered | Not covered | Yes, with drand | Not covered |
+| **Dayward** | Against a dated log, then published | Yes, by a contract nobody controls | Yes, with drand | A reviewer the program named |
+
+Timelocked disclosure is not our idea. Kudelski Security did it in 2023. We found no other bounty
+system that joins it to held money and to duplicate claims that have to be backed up. The need is
+documented: a [study of bug hunters](https://arxiv.org/abs/2301.04781) found that communication
+problems, such as unresponsiveness and disputes, are their most substantial challenge.
 
 ## How to run
 
@@ -49,16 +70,19 @@ npm run verify
 ```
 
 It takes about two minutes. A team receives a critical report and tries to withdraw the
-bounty, backdate a finding and open the report early, and someone submits a wrong key.
-The contract refuses all four. The team then publishes an unrelated finding, which the contract
-cannot tell apart from a real duplicate, so the researcher appeals and the reviewer orders
-payment. The script plays all three roles. Every transaction is printed with a link. The command fails if any cheat gets through.
+bounty, backdate a finding and open the report early, and someone submits a wrong key. The team
+then publishes an unrelated finding, which the contract cannot tell apart from a real duplicate,
+so the researcher appeals. The team offers a token payment to make the appeal go away. The
+contract refuses all five cheats, and the reviewer orders full payment.
+
+The script plays all three roles and prints a link to every transaction. It fails if any cheat
+gets through.
 
 Tests run offline:
 
 ```sh
-npm test                      # SDK: 18 tests
-cd contract && cargo test     # contract: 36 tests, needs Rust
+npm test                      # SDK: 26 tests
+cd contract && cargo test     # contract: 48 tests, needs Rust
 ```
 
 ## How it works
@@ -77,7 +101,7 @@ sequenceDiagram
     alt finding published and matches
         T->>C: publish the finding, keep the bounty
     else nothing published in time
-        C->>R: full bounty
+        C->>R: the bounty held
     end
     opt the researcher disagrees and the program has a reviewer
         R->>C: appeal
@@ -96,7 +120,8 @@ which proves that this key, and no other, belongs to this report. Anyone can do 
 needs no permission from either side.
 
 **Early reading by the team.** The same key is also encrypted to the team, together with
-the randomness used to seal it. The team rebuilds the public seal from that and knows,
+the randomness used to seal it. Seals are tied to their author, so nobody can copy a report off
+the network and file it as their own. The team rebuilds the public seal from that and knows,
 before the deadline, that the public will be able to open the same text.
 
 **The findings log.** A log entry is one hash that can cover many findings. It reveals
@@ -105,16 +130,21 @@ cannot be backdated.
 
 | The team… | What the contract does |
 | --- | --- |
-| accepts | Pays the bounty at once |
+| accepts at the severity claimed | Pays the bounty at once |
+| accepts at a lower severity | Pays that at once. With a reviewer, the rest stays held for an appeal |
 | declines with a reason | Holds the bounty until the report is public and any appeal is over |
+| points to an earlier report of the same bug | The same: held until any appeal is over |
 | claims a duplicate and publishes the finding | The same: held until any appeal is over |
-| claims a duplicate and does not prove it | Pays the full bounty |
-| says nothing | Pays the program's silence fee |
+| claims a duplicate and does not prove it | Pays the bounty held |
+| says nothing | Pays the silence fee. With a reviewer, the rest stays held for an appeal |
+| changes its mind after refusing | Accepts payment only at the severity claimed or higher |
 | is overruled by the reviewer | Pays the bounty the reviewer chose, up to the amount held |
 
-The researcher's deposit comes back unless the report cannot be opened after its deadline.
+The researcher's deposit comes back when the report is opened. After the deadline someone has to
+record that opening on-chain within the program's proof window, usually the researcher. If nobody
+does, a refused report closes without payment and its deposit goes to the pool.
 An appeal needs the deposit again, and it goes to the pool if the reviewer sides with the team.
-If the reviewer never answers, the refusal stands and the deposit comes back.
+If the reviewer never answers, the team's decision stands and the deposit comes back.
 
 There is no admin account and no upgrade function. Nobody can change the rules or take
 the money, including whoever deployed it.
@@ -145,8 +175,13 @@ contract tests opens a seal made by the SDK, using a real drand signature.
 - **The reviewer has to be trusted.** The team picks the reviewer, who could be a friend or
   could never answer. The contract only stops a team from naming its own account. The page
   shows who it is and whether they have confirmed.
-- **Without a reviewer, refusing is free.** Ignoring a report costs only the silence fee. Both
-  still count on the team's public record.
+- **Without a reviewer, refusing is free.** Underpaying is too, and ignoring a report costs only
+  the silence fee. All of it still counts on the team's public record.
+- **Filing gives something away.** The program, severity and time of a report are public at once.
+  An attacker learns that a critical bug may exist, though not what it is.
+- **An unfixed bug is published anyway.** That is the point, and it is also the risk.
+- **Fake reports can tie up the pool.** Each one holds a bounty until the team declines it and
+  time runs out. The deposit makes this cost something but does not rule it out.
 - **A record can be padded.** A team could file reports to itself, or start a new program to
   get a clean record. The reports behind the numbers are public so people can check.
 - **The team can leak a report early.** The seal only stops everyone else.
@@ -156,8 +191,8 @@ contract tests opens a seal made by the SDK, using a real drand signature.
   early. If drand stopped for good, sealed reports would stay sealed to the public.
 - **A bounty is only as large as the pool.** If the pool is short, the report can still be
   filed, but less is held. The app says so before you file.
-- **Storage expires.** Entries live for about 180 days after they were last written, longer
-  than any embargo plus its proof window. Older ones have to be restored before use.
+- **Storage expires.** Entries live for up to about 180 days after they were last written. A
+  program that has been quiet for longer, or a very long dispute, has to be restored before use.
 
 ## What is unfinished
 
@@ -166,9 +201,10 @@ contract tests opens a seal made by the SDK, using a real drand signature.
   are real testnet transactions.
 - Browser flows were tested with the built-in test account. Extension wallets are
   connected through Stellar Wallets Kit but have not been tested one by one.
-- The team's reading key and the text of its findings are kept in the browser. There is a
-  backup file, but no shared key for several team members.
-- No notifications. A team has to check for new reports.
+- The team's reading key and the text of its findings are kept in the browser, and so is the
+  researcher's own copy of a report. Anyone who can use that browser can read them. Teams get a
+  backup file, but there is no shared key for several members.
+- No notifications. A team has to check for new reports. Researchers can save a calendar entry.
 
 ## Licence
 

@@ -87,9 +87,9 @@ export default function Seal3D({
     const pmrem = new THREE.PMREMGenerator(renderer);
     const room = pmrem.fromScene(new RoomEnvironment(), 0.04);
     scene.environment = room.texture;
-    scene.environmentIntensity = 0.8;
+    scene.environmentIntensity = 0.9;
     const camera = new THREE.PerspectiveCamera(28, 1, 0.1, 50);
-    camera.position.set(0, 0, 5.7);
+    camera.position.set(0, 0, 4.9);
 
     const key = new THREE.DirectionalLight(0xdfe8ff, 2.4);
     key.position.set(-3, 4, 4);
@@ -98,12 +98,13 @@ export default function Seal3D({
     scene.add(key, sun);
 
     const seal = new THREE.Group();
+    seal.rotation.set(-0.42, 0.34, 0);
     scene.add(seal);
     const shapes = ringsFor(bytes);
     const metal = new THREE.MeshPhysicalMaterial({
       color: 0xb9c3d2,
       metalness: 1,
-      roughness: 0.22,
+      roughness: 0.28,
       clearcoat: 0.5,
       clearcoatRoughness: 0.25,
     });
@@ -115,7 +116,10 @@ export default function Seal3D({
         bevelThickness: 0.012,
         bevelSegments: 3,
       });
-      const mesh = new THREE.Mesh(geometry, metal);
+      // Dark outside to light inside, so the rings stay apart on a white page.
+      const shade = metal.clone();
+      shade.color.lerp(new THREE.Color(0x3a4558), i / (shapes.length - 1));
+      const mesh = new THREE.Mesh(geometry, shade);
       seal.add(mesh);
       return mesh;
     });
@@ -151,6 +155,7 @@ export default function Seal3D({
       renderer.setSize(w, h);
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
+      renderer.render(scene, camera); // Resizing clears the canvas.
     });
     resize.observe(el);
 
@@ -163,7 +168,8 @@ export default function Seal3D({
     let last = performance.now();
     renderer.setAnimationLoop((now) => {
       if (!visible) return;
-      const dt = Math.min(0.05, (now - last) / 1000);
+      // A slow start can put the first frame before `last`, and damping backwards diverges.
+      const dt = THREE.MathUtils.clamp((now - last) / 1000, 0, 0.05);
       last = now;
       const p = read.current();
       const beat = Math.floor(Date.now() / 3000);
@@ -180,6 +186,7 @@ export default function Seal3D({
       beam.scale.y = 0.2 + opened * 0.8;
       sun.intensity = 1.2 + opened * 16;
       meshes.forEach((m, i) => (m.position.z = -0.1 + opened * (shapes.length - i) * 0.07));
+      core.position.z = 0.06 + opened * 0.34; // Keeps the core in front of the raised rings.
       const tiltX = -0.42 + (still ? 0 : pointer.y * 0.12);
       const tiltY = 0.34 + (still ? 0 : pointer.x * 0.2);
       seal.rotation.x = THREE.MathUtils.damp(seal.rotation.x, tiltX, 4, still ? 10 : dt);
@@ -193,7 +200,10 @@ export default function Seal3D({
       removeEventListener("pointermove", onMove);
       resize.disconnect();
       seen.disconnect();
-      meshes.forEach((m) => m.geometry.dispose());
+      meshes.forEach((m) => {
+        m.geometry.dispose();
+        m.material.dispose();
+      });
       for (const part of [core, beam]) part.geometry.dispose();
       [metal, light, beam.material as THREE.Material].forEach((m) => m.dispose());
       room.dispose();

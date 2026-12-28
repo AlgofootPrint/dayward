@@ -21,7 +21,7 @@ pub struct Policy {
     pub silence: i128,
     /// Refundable deposit a reporter puts down.
     pub stake: i128,
-    /// Someone outside the team who can overrule a refusal. Optional.
+    /// Someone outside the team who can overrule it. Optional.
     pub reviewer: Option<Address>,
     /// Seconds to appeal, and then seconds for the reviewer to rule.
     pub appeal: u64,
@@ -88,6 +88,8 @@ pub enum Status {
     AppealLost = 11,
     /// The reviewer missed the deadline, so the refusal stands.
     Unreviewed = 12,
+    /// Paid at a lower tier than the reporter claimed.
+    Reduced = 13,
 }
 
 #[contracttype]
@@ -115,6 +117,8 @@ pub enum Grounds {
     None,
     Reason(Reason),
     Prior(Prior),
+    /// Someone else reported it first: the number of that report.
+    Earlier(u32),
 }
 
 #[contracttype]
@@ -123,7 +127,9 @@ pub struct Report {
     pub id: u32,
     pub program: u32,
     pub reporter: Address,
-    /// Tier claimed by the reporter, then the tier it was accepted at.
+    /// Tier the reporter claimed. Never changes.
+    pub claimed: u32,
+    /// The tier claimed, or the one it was paid at.
     pub severity: u32,
     pub filed_at: u64,
     /// A response is due by this time.
@@ -176,6 +182,8 @@ pub enum Key {
     PriorText(u32),
     /// Rounds whose beacon this contract has already verified.
     Beacon(u64),
+    /// Money of one token that an account could not receive when it was due.
+    Owed(Address, Address),
 }
 
 #[contracterror]
@@ -207,4 +215,6 @@ pub enum Error {
     InsufficientPool = 15,
     /// This author has already filed this exact seal.
     AlreadyFiled = 16,
+    /// After refusing a report, a program can only accept it at the tier claimed.
+    TooLow = 17,
 }

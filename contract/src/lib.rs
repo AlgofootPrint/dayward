@@ -8,7 +8,9 @@
 //! 3. The program accepts, declines, or claims it already knew. Claiming prior
 //!    knowledge requires a log entry older than the report, and the matching
 //!    finding must be published after the deadline or the bounty is paid.
-//! 4. At the deadline anyone can open the report. No key, admin or server is
+//! 4. If the program named a reviewer, the reporter can appeal anything short of
+//!    full payment: a refusal, a lower tier, or silence.
+//! 5. At the deadline anyone can open the report. No key, admin or server is
 //!    involved, and the contract has no upgrade path.
 
 mod drand;
@@ -23,12 +25,15 @@ use soroban_sdk::{
     Vec,
 };
 
-use events::{Logged, Moved, Opened, Registered, ReportFiled, ReviewerAgreed};
+use events::{Logged, Moved, Opened, Registered, ReportFiled, ReviewerAgreed, Undelivered};
 pub use types::*;
 
 const MIN_WINDOW: u64 = 30;
 const MAX_WINDOW: u64 = 120 * DAY;
 const MAX_ACK: u64 = 30 * DAY;
+/// A ledger closes about every five seconds. Anything much shorter than this and
+/// a proof or appeal window could end before anyone had a chance to act in it.
+const MIN_REPLY: u64 = 60;
 const MAX_PROVE: u64 = 30 * DAY;
 const MAX_APPEAL: u64 = 14 * DAY;
 const DAY: u64 = 86_400;
@@ -40,6 +45,7 @@ const MAX_PAGE: u32 = 50;
 /// Report handles per index entry.
 const INDEX_SLOTS: u32 = 64;
 const HANDLE_LEN: u32 = 32;
+const DAY_IN_LEDGERS: u32 = 17_280;
 
 #[contract]
 pub struct Dayward;
@@ -111,7 +117,11 @@ impl Dayward {
         }
         p.pool -= amount;
         put(&env, &Key::Program(program), &p);
-        pay(&env, &p.token, &p.owner, amount);
+        TokenClient::new(&env, &p.token).transfer(
+            &env.current_contract_address(),
+            &p.owner,
+            &amount,
+        );
         Ok(())
     }
 
@@ -142,7 +152,11 @@ impl Dayward {
     /// Files a sealed report and reserves its bounty in the same transaction.
     ///
     /// If the pool cannot cover the tier, whatever is there is reserved: an
-    /// empty pool must not stop a disclosure.
+    /// empty pool must not stop a disclosure. `least` is the smallest amount the
+    /// reporter agrees to, in case the pool shrinks before this lands.
+    ///
+    /// The deadline can be at most a day later than the program's own embargo.
+    /// Otherwise a filing could tie up its bounty for months.
     ///
     /// Neither must other people's filings. A transaction fixes which entries it
     /// touches, and how large they are, when it is simulated. If a report were
@@ -157,6 +171,7 @@ impl Dayward {
         severity: u32,
         round: u64,
         seal: Seal,
+        least: i128,
     ) -> Result<u32, Error> {
         reporter.require_auth();
         let mut p = load_program(&env, program)?;
@@ -169,11 +184,14 @@ impl Dayward {
         }
         let now = env.ledger().timestamp();
         let opens_at = drand::round_time(round).ok_or(Error::BadRound)?;
-        if opens_at < now + p.policy.window || opens_at > now + MAX_WINDOW + DAY {
+        if opens_at < now + p.policy.window || opens_at > now + p.policy.window + DAY {
             return Err(Error::BadRound);
         }
 
         let reserved = tier.min(p.pool);
+        if reserved < least {
+            return Err(Error::InsufficientPool);
+        }
         let stake = p.policy.stake;
         p.pool -= reserved;
         p.reserved += reserved;
@@ -190,6 +208,7 @@ impl Dayward {
             id,
             program,
             reporter: reporter.clone(),
+            claimed: severity,
             severity,
             filed_at: now,
             ack_by: now + p.policy.ack,
@@ -237,44 +256,69 @@ impl Dayward {
         save_moved(&env, &r, 0)
     }
 
-    /// Accepts a report at a tier and pays it now. A program can change its
-    /// mind in the reporter's favour until the report is settled.
+    /// Accepts a report at a tier and pays it now.
+    ///
+    /// A lower tier than the reporter claimed is `Reduced`: the difference stays
+    /// held if there is a reviewer to appeal to. Once a program has refused or
+    /// ignored a report it can still change its mind, but only at the full tier.
+    /// Otherwise a token payment would be a way out of an appeal.
     pub fn accept(env: Env, report: u32, severity: u32) -> Result<(), Error> {
         let (mut p, mut r) = load_as_owner(&env, report)?;
-        if !matches!(
-            r.status,
-            Status::Filed
-                | Status::Acknowledged
-                | Status::Declined
-                | Status::DuplicateClaimed
-                | Status::Appealed
-        ) {
+        let undecided = matches!(r.status, Status::Filed | Status::Acknowledged);
+        if !undecided
+            && !matches!(
+                r.status,
+                Status::Declined
+                    | Status::DuplicateClaimed
+                    | Status::DuplicateProven
+                    | Status::Appealed
+                    | Status::Reduced
+                    | Status::Silent
+            )
+        {
             return Err(Error::WrongStatus);
         }
         let bounty = p.policy.tiers.get(severity).ok_or(Error::BadSeverity)?;
-        // Return the reservation to the pool, then pay the final tier from it.
-        release(&mut p, &mut r);
-        if bounty > p.pool {
-            return Err(Error::InsufficientPool);
+        let reduced = severity < r.claimed;
+        if reduced {
+            if !undecided {
+                return Err(Error::TooLow);
+            }
+            check_in_time(&env, &r)?;
         }
-        p.pool -= bounty;
+        let payout = bounty - r.paid;
+        draw(&mut p, &mut r, payout)?;
         r.severity = severity;
-        r.status = Status::Accepted;
         r.grounds = Grounds::None;
         r.review_by = None;
         decide(&env, &mut r);
-        settle_with(&env, &p, &mut r, bounty)
+        if reduced {
+            r.status = Status::Reduced;
+            hold_rest(&env, &mut p, &mut r);
+        } else {
+            r.status = Status::Accepted;
+            release(&mut p, &mut r);
+        }
+        settle_with(&env, &p, &mut r, payout)
     }
 
     /// Declines a report. The bounty stays held until the report is public, so
     /// the decision can be judged against the text while money is still there.
     pub fn decline(env: Env, report: u32, reason: Reason) -> Result<(), Error> {
-        let (_, mut r) = load_as_owner(&env, report)?;
-        check_undecided(&env, &r)?;
-        r.status = Status::Declined;
-        r.grounds = Grounds::Reason(reason);
-        decide(&env, &mut r);
-        save_moved(&env, &r, 0)
+        let (p, r) = load_as_owner(&env, report)?;
+        turn_down(&env, p, r, Grounds::Reason(reason))
+    }
+
+    /// Declines a report because another researcher sent the same bug first.
+    /// `earlier` is that report's number. Both become public, so anyone can
+    /// compare them, and the reporter can appeal like any other refusal.
+    pub fn decline_repeat(env: Env, report: u32, earlier: u32) -> Result<(), Error> {
+        let (p, r) = load_as_owner(&env, report)?;
+        let first = load_report(&env, earlier)?;
+        if first.program != r.program || first.id >= r.id || first.filed_at >= r.filed_at {
+            return Err(Error::NotPrior);
+        }
+        turn_down(&env, p, r, Grounds::Earlier(earlier))
     }
 
     /// Claims the finding was already known, citing the log.
@@ -315,6 +359,9 @@ impl Dayward {
         else {
             return Err(Error::WrongStatus);
         };
+        if proof_due(&p, &r).is_some_and(|due| env.ledger().timestamp() > due) {
+            return Err(Error::TooLate);
+        }
         if text.len() > MAX_TEXT {
             return Err(Error::TooLarge);
         }
@@ -364,6 +411,8 @@ impl Dayward {
         r.key = Some(key.clone());
         if matches!(r.status, Status::Declined | Status::DuplicateProven) {
             refuse(&env, &mut p, &mut r);
+        } else if matches!(r.status, Status::Reduced | Status::Silent) {
+            hold_rest(&env, &mut p, &mut r);
         }
         let stake = core::mem::take(&mut r.stake);
         put(&env, &Key::Program(p.id), &p);
@@ -389,13 +438,16 @@ impl Dayward {
         Ok(())
     }
 
-    /// Asks the reviewer to overrule a refusal. Possible once the report is
-    /// public, so the reviewer and everyone else can read what was refused.
+    /// Asks the reviewer to overrule a refusal, a lower tier or silence. Possible
+    /// once the report is public, so the reviewer and everyone else can read what was refused.
     /// The reporter puts the stake down again and loses it if the appeal fails.
     pub fn appeal(env: Env, report: u32) -> Result<(), Error> {
         let mut r = load_report(&env, report)?;
         r.reporter.require_auth();
-        if !matches!(r.status, Status::Declined | Status::DuplicateProven) {
+        if !matches!(
+            r.status,
+            Status::Declined | Status::DuplicateProven | Status::Reduced | Status::Silent
+        ) {
             return Err(Error::WrongStatus);
         }
         let now = env.ledger().timestamp();
@@ -417,8 +469,9 @@ impl Dayward {
         Ok(())
     }
 
-    /// The reviewer's decision, which is final: a tier to pay, or nothing. The
-    /// payment cannot exceed what was held when the report was filed.
+    /// The reviewer's decision, which is final: the tier it should have been, or
+    /// nothing more. What the program already paid counts towards the tier, and
+    /// the total cannot exceed what was held when the report was filed.
     pub fn rule(env: Env, report: u32, award: Option<u32>) -> Result<(), Error> {
         let mut r = load_report(&env, report)?;
         let mut p = load_program(&env, r.program)?;
@@ -436,9 +489,12 @@ impl Dayward {
         let payout = match award {
             Some(tier) => {
                 let bounty = p.policy.tiers.get(tier).ok_or(Error::BadSeverity)?;
+                if r.paid > 0 && bounty <= r.paid {
+                    return Err(Error::BadSeverity);
+                }
                 r.severity = tier;
                 r.status = Status::AppealWon;
-                bounty.min(r.reserved)
+                (bounty - r.paid).min(r.reserved)
             }
             None => {
                 p.pool += core::mem::take(&mut r.stake);
@@ -447,8 +503,8 @@ impl Dayward {
             }
         };
         r.review_by = None;
+        draw(&mut p, &mut r, payout)?;
         release(&mut p, &mut r);
-        p.pool -= payout;
         settle_with(&env, &p, &mut r, payout)
     }
 
@@ -458,10 +514,9 @@ impl Dayward {
         let mut p = load_program(&env, r.program)?;
         let now = env.ledger().timestamp();
         let grace_over = now > r.opens_at + p.policy.prove;
-        let proof_due = r.opened_at.map(|t| t.max(r.opens_at) + p.policy.prove);
-
         let review_over = r.review_by.is_some_and(|by| now > by);
 
+        let was = r.status;
         let payout = match r.status {
             Status::Filed if now > r.ack_by => {
                 r.status = Status::Silent;
@@ -471,7 +526,7 @@ impl Dayward {
                 r.status = Status::Silent;
                 p.policy.silence.min(r.reserved)
             }
-            Status::DuplicateClaimed if proof_due.is_some_and(|due| now > due) => {
+            Status::DuplicateClaimed if proof_due(&p, &r).is_some_and(|due| now > due) => {
                 r.status = Status::DuplicateUnproven;
                 r.reserved
             }
@@ -484,10 +539,19 @@ impl Dayward {
                 0
             }
             // Nobody appealed in time.
-            Status::Declined | Status::DuplicateProven if review_over => {
+            Status::Declined | Status::DuplicateProven | Status::Reduced | Status::Silent
+                if review_over =>
+            {
                 r.review_by = None;
                 0
             }
+            // Partly paid, but never opened, so there is nothing to appeal with.
+            Status::Reduced | Status::Silent
+                if r.reserved > 0 && grace_over && r.opened_at.is_none() =>
+            {
+                0
+            }
+            Status::Reduced | Status::Silent if r.reserved > 0 => return Err(Error::TooEarly),
             Status::Appealed if review_over => {
                 r.review_by = None;
                 r.status = Status::Unreviewed;
@@ -501,10 +565,24 @@ impl Dayward {
             Status::DuplicateProven if r.review_by.is_some() => return Err(Error::TooEarly),
             _ => return Err(Error::WrongStatus),
         };
-        release(&mut p, &mut r);
-        p.pool -= payout;
+        draw(&mut p, &mut r, payout)?;
+        if r.status == Status::Silent && was != Status::Silent {
+            hold_rest(&env, &mut p, &mut r);
+        } else {
+            release(&mut p, &mut r);
+        }
         settle_with(&env, &p, &mut r, payout)?;
         Ok(r.status)
+    }
+
+    /// Delivers money that `to` could not receive when it was due, for example
+    /// because the account had no trustline. Anyone can call this.
+    pub fn collect(env: Env, token: Address, to: Address) -> Result<i128, Error> {
+        let key = Key::Owed(token.clone(), to.clone());
+        let amount: i128 = get(&env, &key)?;
+        env.storage().persistent().remove(&key);
+        TokenClient::new(&env, &token).transfer(&env.current_contract_address(), &to, &amount);
+        Ok(amount)
     }
 
     // ---- Reads ------------------------------------------------------------
@@ -524,6 +602,11 @@ impl Dayward {
     /// The published prior finding for a report, if there is one.
     pub fn prior_text(env: Env, id: u32) -> Option<Bytes> {
         env.storage().persistent().get(&Key::PriorText(id))
+    }
+
+    /// What `collect` would deliver.
+    pub fn owed(env: Env, token: Address, to: Address) -> i128 {
+        get(&env, &Key::Owed(token, to)).unwrap_or(0)
     }
 
     /// `(programs, reports)`.
@@ -553,7 +636,7 @@ fn check_policy(policy: &Policy) -> Result<(), Error> {
     let times_ok = (MIN_WINDOW..=MAX_WINDOW).contains(&policy.window)
         && (1..=MAX_ACK).contains(&policy.ack)
         && policy.ack <= policy.window
-        && (1..=MAX_PROVE).contains(&policy.prove);
+        && (MIN_REPLY..=MAX_PROVE).contains(&policy.prove);
     let mut floor = 0;
     let tiers_ok = policy.tiers.len() == TIERS
         && policy.tiers.iter().all(|t| {
@@ -564,7 +647,7 @@ fn check_policy(policy: &Policy) -> Result<(), Error> {
     // Silence may never pay better than the lowest valid report.
     let lowest = policy.tiers.get(0).unwrap_or(0);
     let amounts_ok = (0..=lowest).contains(&policy.silence) && policy.stake >= 0;
-    let appeal_ok = policy.reviewer.is_none() || (1..=MAX_APPEAL).contains(&policy.appeal);
+    let appeal_ok = policy.reviewer.is_none() || (MIN_REPLY..=MAX_APPEAL).contains(&policy.appeal);
     if times_ok && tiers_ok && amounts_ok && appeal_ok {
         Ok(())
     } else {
@@ -596,6 +679,25 @@ fn decide(env: &Env, r: &mut Report) {
     r.decided_at = Some(env.ledger().timestamp());
 }
 
+fn turn_down(env: &Env, mut p: Program, mut r: Report, grounds: Grounds) -> Result<(), Error> {
+    check_undecided(env, &r)?;
+    r.status = Status::Declined;
+    r.grounds = grounds;
+    decide(env, &mut r);
+    // Usually still sealed. If it is already public, the time to appeal starts now.
+    if r.opened_at.is_some() {
+        refuse(env, &mut p, &mut r);
+        put(env, &Key::Program(p.id), &p);
+    }
+    save_moved(env, &r, 0)
+}
+
+/// When the finding behind a duplicate claim has to be published by. Unknown
+/// until the report is open.
+fn proof_due(p: &Program, r: &Report) -> Option<u64> {
+    r.opened_at.map(|t| t.max(r.opens_at) + p.policy.prove)
+}
+
 /// A refusal of a public report. Without a reviewer it is final and frees the
 /// bounty. With one, the bounty stays held while the reporter can appeal.
 fn refuse(env: &Env, p: &mut Program, r: &mut Report) {
@@ -604,6 +706,26 @@ fn refuse(env: &Env, p: &mut Program, r: &mut Report) {
     } else {
         release(p, r);
     }
+}
+
+/// After paying less than the tier claimed: keeps the rest for an appeal, or
+/// frees it if there is nobody to appeal to.
+fn hold_rest(env: &Env, p: &mut Program, r: &mut Report) {
+    if r.reserved > 0 && (r.opened_at.is_some() || p.policy.reviewer.is_none()) {
+        refuse(env, p, r);
+    }
+}
+
+/// Takes a payment out of the report's reservation, then out of the free pool.
+fn draw(p: &mut Program, r: &mut Report, amount: i128) -> Result<(), Error> {
+    let held = amount.min(r.reserved);
+    if amount - held > p.pool {
+        return Err(Error::InsufficientPool);
+    }
+    r.reserved -= held;
+    p.reserved -= held;
+    p.pool -= amount - held;
+    Ok(())
 }
 
 /// Moves a report's reservation back to the free pool.
@@ -615,7 +737,7 @@ fn release(p: &mut Program, r: &mut Report) {
 
 /// Stores a final state, then pays the bounty and returns the stake.
 fn settle_with(env: &Env, p: &Program, r: &mut Report, payout: i128) -> Result<(), Error> {
-    r.paid = payout;
+    r.paid += payout;
     let stake = core::mem::take(&mut r.stake);
     put(env, &Key::Program(p.id), p);
     save_moved(env, r, payout)?;
@@ -669,7 +791,7 @@ fn next_id(env: &Env, counter: &Key) -> u32 {
     let id: u32 = store.get(counter).unwrap_or(0);
     store.set(counter, &(id + 1));
     let max = env.storage().max_ttl();
-    store.extend_ttl(max / 2, max);
+    store.extend_ttl(max.saturating_sub(DAY_IN_LEDGERS), max);
     id
 }
 
@@ -679,7 +801,7 @@ fn put<V: soroban_sdk::IntoVal<Env, soroban_sdk::Val>>(env: &Env, key: &Key, val
     let store = env.storage().persistent();
     store.set(key, value);
     let max = env.storage().max_ttl();
-    store.extend_ttl(key, max / 2, max);
+    store.extend_ttl(key, max.saturating_sub(DAY_IN_LEDGERS), max);
 }
 
 fn get<V: soroban_sdk::TryFromVal<Env, soroban_sdk::Val>>(
@@ -760,8 +882,24 @@ where
     out
 }
 
+/// Pays out. If the receiver cannot take the token right now, the amount is set
+/// aside for them instead: their account must not be able to block the program's
+/// money, or the opening of a report.
 fn pay(env: &Env, token: &Address, to: &Address, amount: i128) {
-    if amount > 0 {
-        TokenClient::new(env, token).transfer(&env.current_contract_address(), to, &amount);
+    if amount <= 0 {
+        return;
+    }
+    let sent =
+        TokenClient::new(env, token).try_transfer(&env.current_contract_address(), to, &amount);
+    if !matches!(sent, Ok(Ok(()))) {
+        let key = Key::Owed(token.clone(), to.clone());
+        let owed: i128 = get(env, &key).unwrap_or(0);
+        put(env, &key, &(owed + amount));
+        Undelivered {
+            to: to.clone(),
+            token: token.clone(),
+            amount,
+        }
+        .publish(env);
     }
 }

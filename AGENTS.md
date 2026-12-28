@@ -7,7 +7,7 @@ Needs Node 22.18 or newer. No keys, accounts or environment variables.
 | Start the app at http://localhost:5173 | `npm install && npm start` |
 | Run a full dispute on testnet (about two minutes) | `npm run verify` |
 | SDK tests, offline | `npm test` |
-| Contract tests, offline (needs Rust) | `cd contract && cargo test` |
+| Contract tests, offline (needs Rust, slow first build) | `cd contract && cargo test` |
 | Typecheck and production build | `npm run build` |
 
 `npm run verify` exits non-zero if any cheat is accepted or the bounty is not paid.

@@ -14,6 +14,7 @@ const seal = sealReport({
   report: { title: "Fixture", body: "Sealed in TypeScript, opened in Rust." },
   program: 0,
   round: ROUND,
+  author: "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF",
   teamKey: newTeamKey().public,
 });
 const { sigma, key } = unlockKey(seal, BEACON);

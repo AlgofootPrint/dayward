@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useId, useRef, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useId, useRef, type ReactNode, useState } from "react";
 import type { Program, Report } from "dayward";
 import { amount, clock, SEVERITIES, STATUS, when } from "../lib/format.ts";
 import { useNow } from "../lib/chain.ts";
@@ -65,16 +65,16 @@ export function ReportTable({ reports, programs }: { reports: Report[]; programs
         const open = r.opened_at !== undefined && r.opened_at !== null;
         const money = r.paid > 0n ? `${amount(r.paid, p?.token)} paid` : r.reserved > 0n ? `${amount(r.reserved, p?.token)} held` : open ? "None paid" : "None held";
         return (
-          <a className="row" role="row" key={r.id} href={`/reports/${r.id}`}>
+          <div className="row" role="row" key={r.id}>
             <span role="cell" className="row-title">
               <SealMark bytes={sealBytes(r)} progress={progressOf(r, now)} size={38} />
-              <span><strong>{p?.name ?? `Program ${r.program}`}</strong><small className="muted">Report {r.id}</small></span>
+              <a className="row-link" href={`/reports/${r.id}`}><strong>{p?.name ?? `Program ${r.program}`}</strong> <small className="muted">Report {r.id}</small></a>
             </span>
-            <span role="cell">{SEVERITIES[r.severity]}</span>
+            <span role="cell">{SEVERITIES[r.claimed]}</span>
             <span role="cell"><Badge report={r} /></span>
             <span role="cell" className="num">{money}</span>
             <span role="cell" className="num">{open ? "Public" : now >= Number(r.opens_at) ? "Ready to open" : clock(Number(r.opens_at) - now)}</span>
-          </a>
+          </div>
         );
       })}
     </div>
@@ -94,7 +94,7 @@ export function Field({ label, hint, children }: { label: string; hint?: ReactNo
 
 export function Choice<T extends string | number>({ label, value, options, onChange }: {
   label: string;
-  value: T;
+  value: T | undefined;
   options: readonly (readonly [T, string])[];
   onChange: (v: T) => void;
 }) {
@@ -105,12 +105,34 @@ export function Choice<T extends string | number>({ label, value, options, onCha
       <div>
         {options.map(([v, text]) => (
           <label key={v}>
-            <input type="radio" name={name} checked={v === value} onChange={() => onChange(v)} />
+            <input type="radio" name={name} checked={v === value} required onChange={() => onChange(v)} />
             <span>{text}</span>
           </label>
         ))}
       </div>
     </fieldset>
+  );
+}
+
+/** For steps nobody can take back: the first click asks, the second does it. */
+export function Confirm({ label, ask, quiet = false, disabled, onConfirm }: {
+  label: string;
+  ask: string;
+  quiet?: boolean;
+  disabled?: boolean;
+  onConfirm: () => void;
+}) {
+  const [asking, setAsking] = useState(false);
+  const style = quiet ? "button quiet" : "button";
+  if (!asking) return <button type="button" className={style} disabled={disabled} onClick={() => setAsking(true)}>{label}</button>;
+  return (
+    <div className="confirm" role="group" aria-label={label}>
+      <p>{ask}</p>
+      <div className="actions">
+        <button type="button" autoFocus className="button" disabled={disabled} onClick={() => { setAsking(false); onConfirm(); }}>Yes, {label[0]!.toLowerCase() + label.slice(1)}</button>
+        <button type="button" className="button quiet" onClick={() => setAsking(false)}>Cancel</button>
+      </div>
+    </div>
   );
 }
 
@@ -138,5 +160,15 @@ export function Unseal({ cipher, text }: { cipher: string; text: string | null }
       node.textContent = text;
     };
   }, [cipher, text]);
-  return <pre ref={el} className={text === null ? "cipher" : "plain"} aria-live="polite" aria-label={text === null ? "Encrypted report" : undefined} />;
+  return <pre ref={el} className={text === null ? "cipher" : "plain"} aria-label={text === null ? "Encrypted report" : undefined} />;
 }
+
+/** Stands in for a table while the ledger is being read, at about its height. */
+export const LoadingRows = ({ count = 4 }: { count?: number }) => (
+  <div className="rows" role="status">
+    <span className="unseen">Reading the ledger…</span>
+    {Array.from({ length: count }, (_, i) => <div key={i} className="row loading" />)}
+  </div>
+);
+
+export const Loading = () => <div className="page"><p className="muted" role="status">Reading the ledger…</p></div>;

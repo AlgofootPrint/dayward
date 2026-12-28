@@ -26,3 +26,10 @@ debug-assertions = false
 panic = "abort"
 codegen-units = 1
 lto = true
+
+# The tests verify real BLS signatures, which is very slow without optimisation.
+[profile.dev.package]
+soroban-env-host = { opt-level = 2 }
+ark-bls12-381 = { opt-level = 2 }
+ark-ec = { opt-level = 2 }
+ark-ff = { opt-level = 2 }

@@ -46,6 +46,15 @@ pub struct Moved {
     pub paid: i128,
 }
 
+/// A payment that the receiver could not take. `collect` delivers it later.
+#[contractevent]
+pub struct Undelivered {
+    #[topic]
+    pub to: Address,
+    pub token: Address,
+    pub amount: i128,
+}
+
 #[contractevent]
 pub struct Opened {
     #[topic]

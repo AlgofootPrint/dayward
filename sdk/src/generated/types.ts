@@ -68,7 +68,11 @@ export const Error = {
   /**
    * This author has already filed this exact seal.
    */
-  16 : { message: "AlreadyFiled" }
+  16 : { message: "AlreadyFiled" },
+  /**
+   * After refusing a report, a program can only accept it at the tier claimed.
+   */
+  17 : { message: "TooLow" }
 }
 
 /**
@@ -99,7 +103,7 @@ export interface Policy {
    */
   prove: bigint;
   /**
-   * Someone outside the team who can overrule a refusal. Optional.
+   * Someone outside the team who can overrule it. Optional.
    */
   reviewer: string | null;
   /**
@@ -147,6 +151,10 @@ export interface Report {
    * A response is due by this time.
    */
   ack_by: bigint;
+  /**
+   * Tier the reporter claimed. Never changes.
+   */
+  claimed: number;
   decided_at: bigint | null;
   filed_at: bigint;
   grounds: Grounds;
@@ -173,7 +181,7 @@ export interface Report {
    */
   round: bigint;
   /**
-   * Tier claimed by the reporter, then the tier it was accepted at.
+   * The tier claimed, or the one it was paid at.
    */
   severity: number;
   stake: bigint;
@@ -235,7 +243,11 @@ export const Status = {
   /**
    * The reviewer missed the deadline, so the refusal stands.
    */
-  Unreviewed: 12
+  Unreviewed: 12,
+  /**
+   * Paid at a lower tier than the reporter claimed.
+   */
+  Reduced: 13
 } as const;
 export type Status = (typeof Status)[keyof typeof Status];
 
@@ -245,7 +257,11 @@ export type Status = (typeof Status)[keyof typeof Status];
  export type Grounds =
   { tag: "None"; values: void } |
   { tag: "Reason"; values: readonly [Reason] } |
-  { tag: "Prior"; values: readonly [Prior] };
+  { tag: "Prior"; values: readonly [Prior] } |
+  /**
+   * Someone else reported it first: the number of that report.
+   */
+  { tag: "Earlier"; values: readonly [number] };
 
 /**
  * Struct: Program
@@ -354,6 +370,18 @@ export interface ReportFiledEvent {
 }
 
 /**
+ * A payment that the receiver could not take. `collect` delivers it later.
+ */
+export interface UndeliveredEvent {
+  name: "Undelivered";
+  data: {
+    to: string;
+    token?: string;
+    amount?: bigint;
+  };
+}
+
+/**
  * Event: ReviewerAgreed
  */
 export interface ReviewerAgreedEvent {
@@ -363,5 +391,5 @@ export interface ReviewerAgreedEvent {
     reviewer?: string;
   };
 }
-    export type ContractEvent = MovedEvent | LoggedEvent | OpenedEvent | RegisteredEvent | ReportFiledEvent | ReviewerAgreedEvent;
+    export type ContractEvent = MovedEvent | LoggedEvent | OpenedEvent | RegisteredEvent | ReportFiledEvent | UndeliveredEvent | ReviewerAgreedEvent;
     

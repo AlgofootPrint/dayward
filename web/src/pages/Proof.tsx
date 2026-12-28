@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { explorer, runDispute, type Step } from "dayward";
+import { explorer, runDispute, Status, type Step } from "dayward";
 import { TxLink } from "../lib/action.tsx";
-import { network, refresh, useNow } from "../lib/chain.ts";
+import { network, refresh, useChain, useNow } from "../lib/chain.ts";
+import { isTestRun, when } from "../lib/format.ts";
 
 const WHO = { team: "Team", researcher: "Researcher", reviewer: "Reviewer", anyone: "Anyone" } as const;
 const REPO = "https://github.com/AlgofootPrint/dayward";
@@ -25,7 +26,8 @@ export function Proof() {
             <tr><td>Only the real key opens a report</td><td>It recomputes the seal's G2 point from the submitted key</td><td><code>drand.rs</code>, <code>opens_seal</code></td></tr>
             <tr><td>Prior knowledge cannot be backdated</td><td>The cited log entry must have an earlier ledger time than the report</td><td><code>lib.rs</code>, <code>claim_duplicate</code></td></tr>
             <tr><td>A held bounty cannot be withdrawn</td><td>It leaves the free pool in the same transaction that files the report</td><td><code>lib.rs</code>, <code>file</code></td></tr>
-            <tr><td>A refusal can be overruled</td><td>If the program names a reviewer, the bounty stays held while the researcher appeals</td><td><code>lib.rs</code>, <code>appeal</code> and <code>rule</code></td></tr>
+            <tr><td>Refusing, underpaying or ignoring a report can be overruled</td><td>If the program names a reviewer, the bounty stays held while the researcher appeals</td><td><code>lib.rs</code>, <code>appeal</code> and <code>rule</code></td></tr>
+            <tr><td>A small payment cannot end an appeal</td><td>After a refusal, a team can only accept at the severity claimed</td><td><code>lib.rs</code>, <code>accept</code></td></tr>
             <tr><td>The rules cannot change</td><td>The contract has no admin and no upgrade function</td><td>The function list on <a href={explorer.contract(network.contractId)} target="_blank" rel="noreferrer">Stellar Expert</a></td></tr>
           </tbody>
         </table>
@@ -40,9 +42,11 @@ export function Proof() {
         <section>
           <h2>What it does not do</h2>
           <ul>
-            <li>Appeals only exist if the team named a reviewer, and are only as fair as that person. Without one, refusing costs the team nothing but its public record.</li>
+            <li>Appeals only exist if the team named a reviewer, and are only as fair as that person. Without one, refusing or underpaying costs the team only its public record.</li>
             <li>It does not judge whether a bug is real, or whether two findings are the same. It makes both texts public so people can.</li>
             <li>A team can still read a report and quietly fix the bug. The report comes out anyway.</li>
+            <li>It cannot hold a report back. If a bug is not fixed by the deadline, it becomes public anyway.</li>
+            <li>The program, severity and time of a report are public as soon as it is filed.</li>
             <li>If drand stopped for good, sealed reports would stay sealed to the public.</li>
             <li>The team can leak a report early. The seal only stops everyone else.</li>
             <li>The contract has not been audited and runs on testnet only.</li>
@@ -83,6 +87,9 @@ function LiveRun() {
   const refused = steps.filter((s) => s.kind === "refused").length;
   const report = steps.find((s) => s.report !== undefined)?.report;
   const waiting = steps.at(-1)?.kind === "waiting";
+  const { programs, reports } = useChain();
+  const earlier = reports.findLast((r) => r.status === Status.AppealWon && isTestRun(programs[r.program]));
+  const latest = steps.findLast((s) => s.kind !== "waiting");
   return (
     <section className="live">
       <div className="live-head">
@@ -92,12 +99,16 @@ function LiveRun() {
         <p className="muted">
           {state === "idle" && "Takes about two minutes. Uses three throwaway accounts, so you do not need a wallet."}
           {state === "running" && "Keep this page open until it finishes."}
-          {state === "passed" && <>Done. {refused} attempts refused. The unfair refusal was overruled and the bounty paid. <a href={`/reports/${report}`}>Read report {report}</a></>}
+          {state === "passed" && <>Done. {refused} attempts refused. The unfair refusal was overruled and the bounty paid in full. <a href={`/reports/${report}`}>Read report {report}</a></>}
         </p>
       </div>
+      {state === "idle" && earlier && (
+        <p>No time to wait? <a href={`/reports/${earlier.id}`}>Read report {earlier.id}</a>, the last run that finished, {when(earlier.opened_at ?? earlier.opens_at)}.</p>
+      )}
+      <p className="unseen" role="status">{latest && `${WHO[latest.who]}: ${latest.title}${latest.kind === "refused" ? ". Refused" : ""}`}</p>
       {state === "failed" && <p className="notice bad" role="alert">The run stopped. {error}</p>}
       {steps.length > 0 && (
-        <ol className="steps" aria-live="polite">
+        <ol className="steps">
           {steps.map((s, i) => (
             <li key={i} className={s.kind}>
               <span className="who">{WHO[s.who]}</span>

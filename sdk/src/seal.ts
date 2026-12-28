@@ -13,6 +13,7 @@ import { bls12_381 as bls } from "@noble/curves/bls12-381";
 import { x25519 } from "@noble/curves/ed25519";
 import { hkdf } from "@noble/hashes/hkdf";
 import { sha256 } from "@noble/hashes/sha2";
+import type { Report } from "./generated/types.ts";
 import { equal, join, randomBytes, u32be, u64be, utf8ToBytes, xor } from "./bytes.ts";
 import { hashRound, publicKey, verifyBeacon } from "./drand.ts";
 
@@ -99,18 +100,34 @@ export function unlockKey(seal: Pick<Seal, "u" | "v" | "w">, beacon: Uint8Array)
 
 // ---- Report text ------------------------------------------------------------
 
-/** Ties a ciphertext to one program and one round. */
-const context = (program: number, round: number) =>
-  join(utf8ToBytes("dayward/v1"), u32be(program), u64be(round));
+/** Where a seal belongs. */
+export interface Place {
+  program: number;
+  round: number;
+  /** Address of the account that files it. */
+  author: string;
+}
+
+export const placeOf = (r: Pick<Report, "program" | "round" | "reporter">): Place => ({
+  program: r.program,
+  round: Number(r.round),
+  author: r.reporter,
+});
+
+/**
+ * Ties a ciphertext to one program, round and author. Without the author, someone
+ * who saw a report on its way to the ledger could file the same bytes as their own.
+ */
+const context = ({ program, round, author }: Place) =>
+  join(utf8ToBytes("dayward/v2"), u32be(program), u64be(round), utf8ToBytes(author));
 
 export function decryptReport(
   seal: Pick<Seal, "ciphertext">,
   key: Uint8Array,
-  program: number,
-  round: number,
+  place: Place,
 ): ReportText {
   const { title, body } = decode(
-    xchacha20poly1305(key, NONCE, context(program, round)).decrypt(seal.ciphertext),
+    xchacha20poly1305(key, NONCE, context(place)).decrypt(seal.ciphertext),
   );
   return { title: String(title), body: String(body) };
 }
@@ -125,7 +142,7 @@ export function newTeamKey() {
 export const teamPublicKey = (secret: Uint8Array) => x25519.getPublicKey(secret);
 
 const boxKey = (shared: Uint8Array, sender: Uint8Array, recipient: Uint8Array) =>
-  hkdf(sha256, shared, join(sender, recipient), "dayward/v1/team", 32);
+  hkdf(sha256, shared, join(sender, recipient), "dayward/v2/team", 32);
 
 function boxFor(recipient: Uint8Array, message: Uint8Array, aad: Uint8Array): Uint8Array {
   const secret = x25519.utils.randomPrivateKey();
@@ -142,37 +159,35 @@ function unbox(secret: Uint8Array, box: Uint8Array, aad: Uint8Array): Uint8Array
 
 // ---- Public API -------------------------------------------------------------
 
-export interface SealInput {
+export interface SealInput extends Place {
   report: ReportText;
   notes?: string;
-  program: number;
-  round: number;
   teamKey: Uint8Array;
 }
 
-export function sealReport({ report, notes = "", program, round, teamKey }: SealInput): Seal {
+export function sealReport({ report, notes = "", teamKey, ...place }: SealInput): Seal {
   const secrets = { sigma: randomBytes(32), key: randomBytes(32) };
-  const aad = context(program, round);
+  const aad = context(place);
   return {
-    ...lockKey(round, secrets),
+    ...lockKey(place.round, secrets),
     ciphertext: xchacha20poly1305(secrets.key, NONCE, aad).encrypt(encode(report)),
     team_box: boxFor(teamKey, join(secrets.sigma, secrets.key, utf8ToBytes(notes)), aad),
   };
 }
 
+/** Bytes a report takes on-chain, where the limit is `MAX_BYTES`. */
+export const reportSize = (report: ReportText) => encode(report).length + 16;
+export const notesSize = (notes: string) => utf8ToBytes(notes).length + 32 + 64 + 16;
+export const MAX_BYTES = 16_384;
+
 /** Opens a report as the program, before the deadline. */
-export function openAsTeam(
-  seal: Seal,
-  secret: Uint8Array,
-  program: number,
-  round: number,
-): TeamView {
-  const message = unbox(secret, seal.team_box, context(program, round));
+export function openAsTeam(seal: Seal, secret: Uint8Array, place: Place): TeamView {
+  const message = unbox(secret, seal.team_box, context(place));
   const secrets = { sigma: message.slice(0, 32), key: message.slice(32, 64) };
-  const rebuilt = lockKey(round, secrets);
+  const rebuilt = lockKey(place.round, secrets);
   return {
     ...secrets,
-    report: decryptReport(seal, secrets.key, program, round),
+    report: decryptReport(seal, secrets.key, place),
     notes: new TextDecoder().decode(message.slice(64)),
     opensOnTime:
       equal(rebuilt.u, seal.u) && equal(rebuilt.v, seal.v) && equal(rebuilt.w, seal.w),
@@ -183,10 +198,9 @@ export function openAsTeam(
 export function openWithBeacon(
   seal: Seal,
   beacon: Uint8Array,
-  program: number,
-  round: number,
+  place: Place,
 ): Secrets & { report: ReportText } {
-  if (!verifyBeacon(round, beacon)) throw new Error("Not drand's beacon for this round");
+  if (!verifyBeacon(place.round, beacon)) throw new Error("Not drand's beacon for this round");
   const secrets = unlockKey(seal, beacon);
-  return { ...secrets, report: decryptReport(seal, secrets.key, program, round) };
+  return { ...secrets, report: decryptReport(seal, secrets.key, place) };
 }

@@ -19,7 +19,12 @@ function make(kind: Account["kind"], signer: Signer): Account {
 
 function restore(): Account | null {
   const secret = localStorage.getItem(SAVED);
-  return secret ? make("test", keypairSigner(secret, network.passphrase)) : null;
+  try {
+    return secret ? make("test", keypairSigner(secret, network.passphrase)) : null;
+  } catch {
+    localStorage.removeItem(SAVED); // Not a key, so nothing is lost.
+    return null;
+  }
 }
 
 export async function createTestAccount(): Promise<void> {

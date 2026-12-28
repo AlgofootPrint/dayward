@@ -19,7 +19,7 @@ const LINKS = [
   ["/proof", "Proof"],
 ] as const;
 
-export function Shell({ children }: { children: ReactNode }) {
+export function Shell({ title, children }: { title: string; children: ReactNode }) {
   const path = usePath();
   const { error } = useChain();
   return (
@@ -41,7 +41,7 @@ export function Shell({ children }: { children: ReactNode }) {
         </div>
       </header>
       {error && <p className="offline" role="status">{error}</p>}
-      <main id="main">{children}</main>
+      <main id="main" tabIndex={-1} aria-label={title}>{children}</main>
       <footer className="foot">
         <span>Runs on Stellar testnet. Not audited.</span>
         <a href={explorer.contract(network.contractId)} target="_blank" rel="noreferrer">
@@ -62,6 +62,7 @@ function AccountMenu() {
     const close = (e: Event) => {
       if (e instanceof KeyboardEvent ? e.key === "Escape" : !box.current?.contains(e.target as Node)) {
         setOpen(false);
+        if (e instanceof KeyboardEvent) box.current?.querySelector("button")?.focus();
       }
     };
     addEventListener("pointerdown", close);
