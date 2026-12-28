@@ -15,7 +15,7 @@ test("each outcome lands in its own column", () => {
   const r = at(
     10,
     report(Status.Accepted, { paid: 7n }),
-    report(Status.Declined),
+    report(Status.Declined, { grounds: { tag: "Reason", values: [0] } }),
     report(Status.DuplicateProven),
     report(Status.DuplicateUnproven, { paid: 5n }),
     report(Status.Silent, { paid: 1n }),
@@ -23,7 +23,7 @@ test("each outcome lands in its own column", () => {
     report(Status.Filed),
   );
   assert.deepEqual(r, {
-    accepted: 1, reduced: 1, declined: 1, provenDuplicates: 1, unprovenDuplicates: 1, overruled: 0,
+    accepted: 1, reduced: 1, declined: 1, repeats: 0, provenDuplicates: 1, unprovenDuplicates: 1, overruled: 0,
     ignored: 1, open: 1, finished: 6, paid: 15n,
   });
 });
@@ -66,5 +66,13 @@ test("a refused report nobody opened never counts, settled or not", () => {
   for (const status of [Status.Declined, Status.DuplicateProven, Status.DuplicateClaimed]) {
     assert.equal(at(250, report(status)).finished + at(250, report(status)).open, 1);
     assert.equal(at(251, report(status)).finished + at(251, report(status)).open, 0);
+  }
+});
+
+test("a second report of the same bug is not counted as a plain refusal", () => {
+  const repeat = { grounds: { tag: "Earlier", values: [0] } } as Partial<Report>;
+  for (const status of [Status.Declined, Status.AppealLost, Status.Unreviewed]) {
+    const record = at(10, report(status, repeat));
+    assert.deepEqual([record.repeats, record.declined], [1, 0]);
   }
 });

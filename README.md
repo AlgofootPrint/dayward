@@ -10,7 +10,7 @@ Two things keep the team's answer honest:
 
 - **"We already knew" has to be backed up.** The team must point to an entry in its findings
   log that is older than the report, then publish that finding after the deadline. If it does
-  not, the contract pays out the bounty it holds.
+  not, the contract pays out the bounty it holds, once the report has been opened on-chain.
 - **The team's decision can be appealed.** A program can name an independent reviewer. If the
   team refuses a report, pays a lower tier or never answers, the money stays held while the
   researcher appeals, and the reviewer can order payment.
@@ -38,8 +38,8 @@ deadline, up to 120 days. A team that could not ship a fix in that time should n
 
 | | Check on "we already knew" | Money held up front | Report always comes out | Who settles a dispute |
 | --- | --- | --- | --- | --- |
-| [Immunefi](https://immunefi.com/rules/) | None in public | Optional [on-chain vaults](https://www.theblock.co/post/252965/immunefi-on-chain-vaults) the project controls | No, [publishing has rules](https://immunefi.com/responsible-publication-guide/) | The platform |
-| HackerOne | None in public | Not visible to researchers | No | [The platform mediates](https://www.techtarget.com/searchsecurity/news/252526562/Researchers-criticize-HackerOne-over-triage-mediation-woes) |
+| [Immunefi](https://immunefi.com/rules/) | None in public | Optional [on-chain vaults](https://www.theblock.co/post/252965/immunefi-on-chain-vaults) the project controls | No, [publishing has rules](https://immunefi.com/responsible-publication-guide/) | The platform, then [optional arbitration](https://immunefi.com/blog/company-announcement/immunefi-arbitration-a-new-era-for-onchain-dispute-resolution/) |
+| HackerOne | None in public | We found no public proof | No | [The platform mediates](https://www.techtarget.com/searchsecurity/news/252526562/Researchers-criticize-HackerOne-over-triage-mediation-woes) |
 | [Hats Finance](https://hats.finance) | None in public | Yes, on-chain vaults | No | A committee |
 | [Kudelski's timelocked disclosure](https://kudelskisecurity.com/research/releasing-a-timelocked-responsible-disclosure) | Not covered | Not covered | Yes, with drand | Not covered |
 | **Dayward** | Against a dated log, then published | Yes, by a contract nobody controls | Yes, with drand | A reviewer the program named |
@@ -81,7 +81,7 @@ gets through.
 Tests run offline:
 
 ```sh
-npm test                      # SDK: 26 tests
+npm test                      # SDK: 27 tests, web key storage: 5
 cd contract && cargo test     # contract: 48 tests, needs Rust
 ```
 
@@ -117,7 +117,11 @@ organisations. The key to a round does not exist until the network publishes it.
 **Opening on-chain.** The contract checks drand's BLS signature with Stellar's native
 BLS12-381 functions. It then recomputes one point of the seal from the submitted key,
 which proves that this key, and no other, belongs to this report. Anyone can do this. It
-needs no permission from either side.
+needs no permission from either side. `npm run open-due` opens every report that is due, so
+one person running it on a schedule is enough for everybody.
+
+**Why Stellar.** Soroban has BLS12-381 functions built in, so the contract itself can check
+drand's signature. No server, oracle or administrator decides when a report opens.
 
 **Early reading by the team.** The same key is also encrypted to the team, together with
 the randomness used to seal it. Seals are tied to their author, so nobody can copy a report off
@@ -135,7 +139,7 @@ cannot be backdated.
 | declines with a reason | Holds the bounty until the report is public and any appeal is over |
 | points to an earlier report of the same bug | The same: held until any appeal is over |
 | claims a duplicate and publishes the finding | The same: held until any appeal is over |
-| claims a duplicate and does not prove it | Pays the bounty held |
+| claims a duplicate and does not prove it | Pays the bounty held, once the report has been opened |
 | says nothing | Pays the silence fee. With a reviewer, the rest stays held for an appeal |
 | changes its mind after refusing | Accepts payment only at the severity claimed or higher |
 | is overruled by the reviewer | Pays the bounty the reviewer chose, up to the amount held |
@@ -204,6 +208,7 @@ contract tests opens a seal made by the SDK, using a real drand signature.
 - The team's reading key and the text of its findings are kept in the browser, and so is the
   researcher's own copy of a report. Anyone who can use that browser can read them. Teams get a
   backup file, but there is no shared key for several members.
+- Nobody runs `open-due` on a schedule yet, so for now the researcher should open the report.
 - No notifications. A team has to check for new reports. Researchers can save a calendar entry.
 
 ## Licence

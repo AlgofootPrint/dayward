@@ -7,6 +7,8 @@ export interface TeamRecord {
   /** Paid at a lower tier than the researcher claimed. */
   reduced: number;
   declined: number;
+  /** Declined as the same bug as an earlier report, which is public too. */
+  repeats: number;
   /** Called a duplicate, with the older finding published. */
   provenDuplicates: number;
   /** Called a duplicate without publishing the finding in time. */
@@ -39,7 +41,7 @@ export function isSettled(r: Report): boolean {
  */
 export function teamRecord(program: Program, reports: Report[], now: number): TeamRecord {
   const record: TeamRecord = {
-    accepted: 0, reduced: 0, declined: 0, provenDuplicates: 0, unprovenDuplicates: 0, overruled: 0,
+    accepted: 0, reduced: 0, declined: 0, repeats: 0, provenDuplicates: 0, unprovenDuplicates: 0, overruled: 0,
     ignored: 0, open: 0, finished: 0, paid: 0n,
   };
   for (const r of reports) {
@@ -56,6 +58,7 @@ export function teamRecord(program: Program, reports: Report[], now: number): Te
 /** What the team had done before the appeal. */
 function before(r: Report) {
   if (r.grounds.tag === "Prior") return "provenDuplicates";
+  if (r.grounds.tag === "Earlier") return "repeats";
   if (r.grounds.tag !== "None") return "declined";
   return r.severity < r.claimed ? "reduced" : "ignored";
 }
@@ -70,7 +73,7 @@ function outcomeOf(r: Report, prove: number, now: number) {
     case Status.Reduced:
       return "reduced";
     case Status.Declined:
-      return neverOpened ? null : "declined";
+      return neverOpened ? null : before(r);
     case Status.DuplicateProven:
       return neverOpened ? null : "provenDuplicates";
     case Status.DuplicateUnproven:

@@ -1,0 +1,132 @@
+{
+  "at": 1798457183,
+  "steps": [
+    {
+      "kind": "done",
+      "who": "anyone",
+      "title": "Three fresh testnet accounts",
+      "detail": "Team GAFCFP, researcher GBLPAN, reviewer GDKZUP"
+    },
+    {
+      "kind": "done",
+      "who": "team",
+      "title": "Registers a program",
+      "detail": "Critical pays 1,000 XLM. Refusals can be appealed. Terms are now fixed.",
+      "hash": "c1ccd8994c5222ee0786ff11c5144b5913a56d6c79b1e87eb463920e49d57c1f"
+    },
+    {
+      "kind": "done",
+      "who": "reviewer",
+      "title": "Agrees to review",
+      "detail": "An account outside the team, named in the terms.",
+      "hash": "eb77b5b0cf39d0f1e158e469a83fbaced0c4c4c4a3ed75c1d3d6118cdeda1a88"
+    },
+    {
+      "kind": "done",
+      "who": "team",
+      "title": "Funds the bounty pool",
+      "detail": "1,500 XLM",
+      "hash": "cd0827f7bfb903cd14b57554d0c19690182227c33fe6a30d6e7557fd0edcc4dd"
+    },
+    {
+      "kind": "done",
+      "who": "team",
+      "title": "Logs a finding it already knows",
+      "detail": "Only the hash and the time go on-chain.",
+      "hash": "b061b29ad8818f843316e25cd6005c79b1d8b71b72a889a33403251c17e01b52"
+    },
+    {
+      "kind": "done",
+      "who": "researcher",
+      "title": "Files a critical report",
+      "detail": "Sealed to drand round 35217932. 1,000 XLM is now held.",
+      "hash": "04b4a145c10207a8d5e74236f7792f86717aaa364ab4909dd2b04eb2aadbb8ac",
+      "report": 20
+    },
+    {
+      "kind": "done",
+      "who": "team",
+      "title": "Reads the report right away",
+      "detail": "And rebuilds the public seal from its own copy, so it knows everyone else will read the same text."
+    },
+    {
+      "kind": "refused",
+      "who": "team",
+      "title": "Tries to pull the money out",
+      "detail": "The free pool does not cover this. Money held for open reports cannot be used."
+    },
+    {
+      "kind": "done",
+      "who": "team",
+      "title": "Copies the report into its own log",
+      "detail": "Same bug, logged a few seconds too late.",
+      "hash": "7d5d366358736cc974b2cb42437397fc90799c50550fb0426582b0c86033ba8e"
+    },
+    {
+      "kind": "refused",
+      "who": "team",
+      "title": "Claims it as a known duplicate",
+      "detail": "That log entry is not older than the report, so it cannot support a duplicate claim."
+    },
+    {
+      "kind": "done",
+      "who": "team",
+      "title": "Cites the older, unrelated finding instead",
+      "detail": "The entry is old enough, so the claim stands for now. The team must publish that finding after the deadline.",
+      "hash": "20c45cf84f62c9a713b94b176459624efd402eb16297ed19b11917a2db903b65"
+    },
+    {
+      "kind": "refused",
+      "who": "team",
+      "title": "Tries to open the report early",
+      "detail": "That is not drand's signature for this report's deadline."
+    },
+    {
+      "kind": "refused",
+      "who": "anyone",
+      "title": "Submits a wrong key",
+      "detail": "That key does not open this report."
+    },
+    {
+      "kind": "done",
+      "who": "anyone",
+      "title": "Opens the report",
+      "detail": "“Anyone can drain the pool through a reentrant callback”",
+      "hash": "6b5a71e249464b83bc8b8b442468498334b3e46ff475af6344c6f4d6f3851097"
+    },
+    {
+      "kind": "done",
+      "who": "team",
+      "title": "Publishes the unrelated finding",
+      "detail": "“UI shows a stale price after reconnect”. It matches the log, so the contract has to accept it. The bounty stays held.",
+      "hash": "2f14c8e4bdfab402079e89235cbd26298993894ccb5e562b02beaff45c0430d0"
+    },
+    {
+      "kind": "done",
+      "who": "researcher",
+      "title": "Appeals",
+      "detail": "Both texts are public now, so anyone can see they are different bugs.",
+      "hash": "b838c79b1e4d28e6dd00da033f8a9d4746a1f020a89ddcaef57e5b9b5498c2b8"
+    },
+    {
+      "kind": "refused",
+      "who": "team",
+      "title": "Offers 10 XLM to make the appeal go away",
+      "detail": "This report was refused or ignored, so it can only be accepted at the severity the researcher claimed."
+    },
+    {
+      "kind": "done",
+      "who": "reviewer",
+      "title": "Overrules the team",
+      "detail": "The full 1,000 XLM goes to the researcher.",
+      "hash": "80f84ffd804ccc6f10ba8ca1a7168ec350fb1952f480ab564f588cba9e2cd60d"
+    },
+    {
+      "kind": "done",
+      "who": "researcher",
+      "title": "Ends up 999.41 XLM ahead",
+      "detail": "Network fees included. Report 20, content key a22764070afff4d3…",
+      "report": 20
+    }
+  ]
+}

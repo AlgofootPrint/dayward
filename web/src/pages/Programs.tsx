@@ -27,10 +27,10 @@ export function Programs() {
           {shown.map((p) => (
             <div className="row" role="row" key={p.id}>
               <span role="cell"><a className="row-link" href={`/programs/${p.id}`}><strong>{p.name}</strong></a></span>
-              <span role="cell" className="num">{amount(p.policy.tiers[3]!, p.token)}</span>
-              <span role="cell" className="num">{amount(p.pool, p.token)}</span>
-              <span role="cell" className="num">{span(p.policy.window)}</span>
-              <span role="cell" className="num">{recordLine(p, reports, now)}</span>
+              <span role="cell" className="num" data-label="Critical">{amount(p.policy.tiers[3]!, p.token)}</span>
+              <span role="cell" className="num" data-label="Available">{amount(p.pool, p.token)}</span>
+              <span role="cell" className="num" data-label="Time to fix">{span(p.policy.window)}</span>
+              <span role="cell" className="num" data-label="Record">{recordLine(p, reports, now)}</span>
             </div>
           ))}
         </div>

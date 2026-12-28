@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import { explorer, runDispute, Status, type Step } from "dayward";
+import { explorer, runDispute, type Step } from "dayward";
 import { TxLink } from "../lib/action.tsx";
-import { network, refresh, useChain, useNow } from "../lib/chain.ts";
-import { isTestRun, when } from "../lib/format.ts";
+import { network, refresh, useNow } from "../lib/chain.ts";
+import recorded from "../data/recorded-run.json";
+import { when } from "../lib/format.ts";
 
 const WHO = { team: "Team", researcher: "Researcher", reviewer: "Reviewer", anyone: "Anyone" } as const;
 const REPO = "https://github.com/AlgofootPrint/dayward";
@@ -13,7 +14,7 @@ export function Proof() {
       <h1>Check it yourself</h1>
       <p className="lede">
         Play a full dispute on testnet, right here. A team gets a critical report and tries
-        to get out of paying. Nothing is recorded in advance: each step is sent to the contract while you watch.
+        to get out of paying. Each step is sent to the contract while you watch.
       </p>
       <LiveRun />
 
@@ -87,8 +88,6 @@ function LiveRun() {
   const refused = steps.filter((s) => s.kind === "refused").length;
   const report = steps.find((s) => s.report !== undefined)?.report;
   const waiting = steps.at(-1)?.kind === "waiting";
-  const { programs, reports } = useChain();
-  const earlier = reports.findLast((r) => r.status === Status.AppealWon && isTestRun(programs[r.program]));
   const latest = steps.findLast((s) => s.kind !== "waiting");
   return (
     <section className="live">
@@ -102,26 +101,32 @@ function LiveRun() {
           {state === "passed" && <>Done. {refused} attempts refused. The unfair refusal was overruled and the bounty paid in full. <a href={`/reports/${report}`}>Read report {report}</a></>}
         </p>
       </div>
-      {state === "idle" && earlier && (
-        <p>No time to wait? <a href={`/reports/${earlier.id}`}>Read report {earlier.id}</a>, the last run that finished, {when(earlier.opened_at ?? earlier.opens_at)}.</p>
-      )}
       <p className="unseen" role="status">{latest && `${WHO[latest.who]}: ${latest.title}${latest.kind === "refused" ? ". Refused" : ""}`}</p>
       {state === "failed" && <p className="notice bad" role="alert">The run stopped. {error}</p>}
-      {steps.length > 0 && (
-        <ol className="steps">
-          {steps.map((s, i) => (
-            <li key={i} className={s.kind}>
-              <span className="who">{WHO[s.who]}</span>
-              <div>
-                <strong>{s.title}</strong>
-                <p>{s.kind === "refused" && <span className="badge bad">Refused</span>} {s.kind === "waiting" ? `${Math.max(0, Math.ceil(s.until! - now))} seconds left` : s.detail}</p>
-              </div>
-              {s.hash && <TxLink hash={s.hash} />}
-            </li>
-          ))}
-          {state === "running" && !waiting && <li className="pending"><span className="who" /><div><strong>Waiting for the next ledger…</strong></div></li>}
-        </ol>
+      {steps.length > 0 ? (
+        <Steps steps={steps} now={now} pending={state === "running" && !waiting} />
+      ) : state === "idle" && (
+        <details>
+          <summary>No time to wait? See a run recorded on {when(recorded.at)}, with its transactions</summary>
+          <Steps steps={recorded.steps as Step[]} now={now} />
+        </details>
       )}
     </section>
   );
 }
+
+const Steps = ({ steps, now, pending = false }: { steps: Step[]; now: number; pending?: boolean }) => (
+  <ol className="steps">
+    {steps.map((s, i) => (
+      <li key={i} className={s.kind}>
+        <span className="who">{WHO[s.who]}</span>
+        <div>
+          <strong>{s.title}</strong>
+          <p>{s.kind === "refused" && <span className="badge bad">Refused</span>} {s.kind === "waiting" ? `${Math.max(0, Math.ceil(s.until! - now))} seconds left` : s.detail}</p>
+        </div>
+        {s.hash && <TxLink hash={s.hash} />}
+      </li>
+    ))}
+    {pending && <li className="pending"><span className="who" /><div><strong>Waiting for the next ledger…</strong></div></li>}
+  </ol>
+);

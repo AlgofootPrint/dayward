@@ -65,6 +65,10 @@ export function Home() {
             <h3>Nobody can change the rules</h3>
             <p>The contract has no owner and cannot be updated, not even by us.</p>
           </li>
+          <li>
+            <h3>The contract checks the key itself</h3>
+            <p>Stellar can verify drand's signatures inside a contract, so no server of ours decides when a report opens or who gets paid.</p>
+          </li>
         </ol>
       </section>
 
@@ -91,7 +95,7 @@ export function Home() {
           </li>
           <li>
             <h3>Everyone gets to read it</h3>
-            <p>After the deadline the team publishes the finding next to the report. If it does not, the bounty held goes to the researcher.</p>
+            <p>After the deadline the team publishes the finding next to the report. If it does not, the bounty held goes to the researcher once the report has been opened on-chain.</p>
           </li>
         </ol>
       </section>
@@ -109,7 +113,7 @@ export function Home() {
         <ol className="tests">
           <li>
             <h3>Prove what you already knew</h3>
-            <p>Log your open issues as one hash, for example the day an audit ends. It reveals nothing, and it settles later who found a bug first.</p>
+            <p>Log your open issues as one hash, for example the day an audit ends. It reveals nothing, and it can show later what you had written down, and when.</p>
           </li>
           <li>
             <h3>Show the money is there</h3>
@@ -162,7 +166,7 @@ function Horizon({ reports, programs }: { reports: Report[]; programs: Program[]
           );
         })}
       </ol>
-      <p className="hint">Fictional demo reports, sealed for real. Not even we can open them before these dates.</p>
+      <p className="hint">Fictional demo reports, sealed for real. The public cannot open them before these dates.</p>
     </section>
   );
 }

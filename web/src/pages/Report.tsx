@@ -390,7 +390,7 @@ function Prior({ r }: { r: Report }) {
       <p>The team cited log entry {prior.log}, fixed {whenExact(prior.logged_at)}. The report was filed {whenExact(r.filed_at)}.</p>
       {text.data && <pre className="plain sheet">{plain(new TextDecoder().decode(text.data))}</pre>}
       {text.data && <p className="muted">The text matches the hash the team logged. Whether it describes the same bug is for you to judge.</p>}
-      {r.status === Status.DuplicateUnproven && <p>The team never published that finding, so the contract paid the full bounty.</p>}
+      {r.status === Status.DuplicateUnproven && <p>The team never published that finding, so the contract paid the bounty it held.</p>}
       {r.status === Status.DuplicateClaimed && <p className="muted">The finding itself has not been published yet.</p>}
     </section>
   );

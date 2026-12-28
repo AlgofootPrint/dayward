@@ -237,9 +237,10 @@ table.plain { width: 100%; border-collapse: collapse; }
 .record .unproven { background: repeating-linear-gradient(135deg, var(--good) 0 5px, transparent 5px 9px); }
 .record .overruled { background: linear-gradient(var(--bad) 50%, var(--good) 50%); }
 .record .proven { background: var(--soft); }
+.record .repeats { background: repeating-linear-gradient(90deg, var(--soft) 0 4px, var(--line) 4px 8px); }
 .record .declined { background: var(--sun); }
 .record .ignored { background: var(--bad); }
-.record-key { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: 1rem 2rem; }
+.record-key { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1.25rem 2rem; }
 .record-key div { display: flex; flex-direction: column; gap: 0.15rem; }
 .record-key dt { display: flex; align-items: baseline; gap: 0.5rem; }
 .record-key i { flex: none; width: 0.75rem; height: 0.75rem; }
@@ -316,7 +317,9 @@ details > summary { cursor: pointer; font-weight: 620; padding: 0.6rem 0; }
   .horizon li::after, .horizon .now, .horizon li:nth-child(n + 5) { display: none; }
   .horizon a { grid-template-columns: 3.5rem 6rem minmax(0, 1fr); align-items: center; justify-items: start; gap: 1rem; padding: 0.6rem 0 0.6rem 1rem; text-align: left; }
   .row > :first-child { grid-column: 1 / -1; }
-  .record-key { gap: 0; }
+  .programs .row { align-items: start; }
+  .programs [data-label]::before { content: attr(data-label); display: block; color: var(--soft); font-size: 0.875rem; }
+  .record-key { grid-template-columns: 1fr; gap: 0; }
   .record-key div { flex-direction: row; justify-content: space-between; align-items: center; padding: 0.6rem 0; border-top: 1px solid var(--line); }
   .record-key dd { font-size: 1.25rem; }
   .history li, .evidence dl > div { grid-template-columns: 1fr; gap: 0; }

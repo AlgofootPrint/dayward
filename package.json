@@ -8,7 +8,8 @@
     "start": "npm run dev -w web",
     "build": "npm run typecheck && npm run build -w web",
     "typecheck": "tsc -p sdk && tsc -p web",
-    "test": "npm test -w sdk",
-    "verify": "node sdk/scripts/verify.ts"
+    "test": "npm test -w sdk && npm test -w web",
+    "verify": "node sdk/scripts/verify.ts",
+    "open-due": "node sdk/scripts/open-due.ts"
   }
 }

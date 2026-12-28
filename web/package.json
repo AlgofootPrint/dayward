@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite --port 5173",
     "build": "vite build",
+    "test": "node --test \"test/*.test.ts\"",
     "preview": "vite preview --port 4173"
   },
   "dependencies": {
