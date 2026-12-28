@@ -6,6 +6,7 @@
  * It never settles a refusal: that returns the money to the team. A researcher who
  * wants to appeal still has to do that in person.
  * It uses a throwaway testnet account to pay the network fees.
+ * `.github/workflows/open-due.yml` runs it every hour.
  */
 import { DaywardClient, keypairSigner, newTestAccount } from "../src/client.ts";
 import { fetchBeacon } from "../src/drand.ts";
@@ -15,15 +16,19 @@ import { openWithBeacon, placeOf } from "../src/seal.ts";
 
 const reader = new DaywardClient(TESTNET);
 const { reports: total } = await reader.counts();
-const now = Date.now() / 1000;
+// Leaves the first ten minutes to the people involved, so it cannot get in the way of
+// someone who is playing a dispute right now.
+const now = Date.now() / 1000 - 600;
 const due = (await reader.reports(total)).filter(
-  (r) => !r.opened_at && r.status !== Status.Unopened && Number(r.opens_at) + 3 < now,
+  (r) => !r.opened_at && r.status !== Status.Unopened && Number(r.opens_at) < now,
 );
 console.log(`${total} reports, ${due.length} due and not opened yet.`);
 
+// Not caught: if no account can be funded, the run has to fail visibly.
 let client: DaywardClient | undefined;
 const connect = async () =>
   (client ??= new DaywardClient(TESTNET, keypairSigner(await newTestAccount(), TESTNET.passphrase)));
+if (due.length) await connect();
 
 for (const report of due) {
   try {
@@ -47,6 +52,7 @@ const paysResearcher = (await reader.reports(total)).filter((r) => {
   return now > from + Number(programs[r.program]!.policy.prove);
 });
 console.log(`${paysResearcher.length} the team left too long, so the researcher is owed money.`);
+if (paysResearcher.length) await connect();
 for (const { id } of paysResearcher) {
   try {
     const { hash } = await (await connect()).settle(id);

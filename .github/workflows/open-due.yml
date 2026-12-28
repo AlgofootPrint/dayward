@@ -1,0 +1,20 @@
+name: Open due reports
+# Anyone may do this. Running it here means a researcher does not have to be online
+# at the deadline. It uses a throwaway testnet account, so there is no secret to keep.
+on:
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency: open-due
+jobs:
+  open-due:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: npm run open-due
