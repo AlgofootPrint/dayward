@@ -119,7 +119,7 @@ gets through.
 Tests run offline:
 
 ```sh
-npm test                      # SDK: 27 tests, web key storage: 5
+npm test                      # SDK: 27 tests, web: 13
 cd contract && cargo test     # contract: 48 tests, needs Rust
 ```
 
@@ -156,8 +156,9 @@ organisations. The key to a round does not exist until the network publishes it.
 BLS12-381 functions. It then recomputes one point of the seal from the submitted key,
 which proves that this key, and no other, belongs to this report. Anyone can do this. It
 needs no permission from either side. `npm run open-due` opens every report that is due,
-and settles those where the team never answered or never proved its duplicate. If someone runs
-it on a schedule, a researcher only has to come back to appeal.
+and settles those where the team never answered or never proved its duplicate. A
+[scheduled job](.github/workflows/open-due.yml) runs it every hour with a throwaway account, so a
+researcher normally only has to come back to appeal.
 
 **Why Stellar.** Soroban has BLS12-381 functions built in, so the contract itself can check
 drand's signature. No server, oracle or administrator decides when a report opens.
@@ -166,6 +167,13 @@ drand's signature. No server, oracle or administrator decides when a report open
 the randomness used to seal it. Seals are tied to their author, so nobody can copy a report off
 the network and file it as their own. The team rebuilds the public seal from that and knows,
 before the deadline, that the public will be able to open the same text.
+
+**Alerts.** The app works out from the ledger what the connected account has to do next, and
+counts it next to the account. It can also show browser alerts for new reports, decisions,
+appeals and deadlines that are getting close.
+
+**Reading as a team.** The program's owner can save a reader file for teammates. It opens reports
+before the deadline, but cannot pay, refuse or show the findings log.
 
 **The findings log.** A log entry is one hash that can cover many findings. It reveals
 neither what they are nor how many there are. The ledger supplies the time, so an entry
@@ -256,10 +264,13 @@ contract tests opens a seal made by the SDK, using a real drand signature.
   and acknowledging it also work with the Varial wallet (formerly Freighter). Other wallets are
   connected through Stellar Wallets Kit but have not been tested.
 - The team's reading key and the text of its findings are kept in the browser, and so is the
-  researcher's own copy of a report. Anyone who can use that browser can read them. Teams get a
-  backup file, but there is no shared key for several members.
-- Nobody runs `open-due` on a schedule yet, so for now the researcher should open and settle the report.
-- No notifications. A team has to check for new reports. Researchers can save a calendar entry.
+  researcher's own copy of a report. Anyone who can use that browser can read them.
+- Everyone with a reader file shares one key, so access cannot be taken back from one person.
+  Separate keys would need a change to the contract.
+- The hourly job depends on GitHub, which can start it late or skip a run. If it stops, anyone can
+  still open a report, and the researcher should check.
+- Alerts only work while the app is open in a tab. There are no emails, because there is no server.
+  Researchers can also save a calendar entry.
 
 ## Licence
 
