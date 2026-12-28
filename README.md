@@ -117,8 +117,9 @@ organisations. The key to a round does not exist until the network publishes it.
 **Opening on-chain.** The contract checks drand's BLS signature with Stellar's native
 BLS12-381 functions. It then recomputes one point of the seal from the submitted key,
 which proves that this key, and no other, belongs to this report. Anyone can do this. It
-needs no permission from either side. `npm run open-due` opens every report that is due, so
-one person running it on a schedule is enough for everybody.
+needs no permission from either side. `npm run open-due` opens every report that is due,
+and settles those where the team never answered or never proved its duplicate. If someone runs
+it on a schedule, a researcher only has to come back to appeal.
 
 **Why Stellar.** Soroban has BLS12-381 functions built in, so the contract itself can check
 drand's signature. No server, oracle or administrator decides when a report opens.
@@ -208,7 +209,7 @@ contract tests opens a seal made by the SDK, using a real drand signature.
 - The team's reading key and the text of its findings are kept in the browser, and so is the
   researcher's own copy of a report. Anyone who can use that browser can read them. Teams get a
   backup file, but there is no shared key for several members.
-- Nobody runs `open-due` on a schedule yet, so for now the researcher should open the report.
+- Nobody runs `open-due` on a schedule yet, so for now the researcher should open and settle the report.
 - No notifications. A team has to check for new reports. Researchers can save a calendar entry.
 
 ## Licence

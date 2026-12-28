@@ -6,7 +6,7 @@ Needs Node 22.18 or newer. No keys, accounts or environment variables.
 | --- | --- |
 | Start the app at http://localhost:5173 | `npm install && npm start` |
 | Run a full dispute on testnet (about two minutes) | `npm run verify` |
-| Open every report that is due, on testnet | `npm run open-due` |
+| Open and settle overdue reports, on testnet | `npm run open-due` |
 | SDK and web tests, offline | `npm test` |
 | Contract tests, offline (needs Rust, slow first build) | `cd contract && cargo test` |
 | Typecheck and production build | `npm run build` |

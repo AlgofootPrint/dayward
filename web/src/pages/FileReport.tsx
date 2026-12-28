@@ -6,7 +6,7 @@ import { recordLine } from "../ui/Record.tsx";
 import { useAccount } from "../lib/account.ts";
 import { useAction } from "../lib/action.tsx";
 import { useChain, useNow } from "../lib/chain.ts";
-import { amount, isTestRun, SEVERITIES, span, when } from "../lib/format.ts";
+import { amount, isTestRun, SEVERITIES, span, timeToReturn, when } from "../lib/format.ts";
 import { clearDraft, dropCopy, loadDraft, saveCopy, saveDraft } from "../lib/drafts.ts";
 import { navigate } from "../lib/router.ts";
 
@@ -116,7 +116,7 @@ export function FileReport({ program: preset }: { program?: number }) {
               </dl>
               {severity !== undefined && p.pool < p.policy.tiers[severity]! && <p className="warn">The pool does not cover a full {SEVERITIES[severity]!.toLowerCase()} bounty right now. You can still file.</p>}
               {Number(p.policy.prove) < 3600 && <p className="hint">This program uses very short time limits. It is meant for trying things out.</p>}
-              <p className="hint">The program, severity and filing time are public straight away. Come back within {span(p.policy.prove)} after the date above and open the report if nobody has, or you lose the bounty and deposit.</p>
+              <p className="hint">The program, severity and filing time are public straight away. Come back within {span(timeToReturn(p.policy))} after the date above, to open the report if nobody has and to appeal if you disagree. If you miss it, you can lose the bounty and deposit.</p>
               {account ? <button className="button" disabled={action.busy || tooLong || blank}>Seal and file</button> : <Connect />}
             </>
           ) : <p className="muted">Choose a program to see its terms: what it pays, when your report becomes public and whether you can appeal.</p>}

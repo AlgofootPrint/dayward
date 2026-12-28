@@ -8,7 +8,7 @@ const OUTCOMES = [
   ["unprovenDuplicates", "Called a duplicate, not proven", "unproven"],
   ["overruled", "Overruled by the reviewer", "overruled"],
   ["provenDuplicates", "Called a duplicate, proven", "proven"],
-  ["repeats", "Same as an earlier report", "repeats"],
+  ["repeats", "Called a repeat of an earlier report", "repeats"],
   ["declined", "Declined, nothing paid", "declined"],
   ["ignored", "Let the deadline pass", "ignored"],
 ] as const satisfies readonly (readonly [keyof TeamRecord, string, string])[];
@@ -49,5 +49,5 @@ export function recordLine(program: Program, reports: Report[], now: number): st
   const r = teamRecord(program, reports, now);
   if (!r.finished) return "No outcomes yet";
   const fair = `${r.accepted + r.provenDuplicates} of ${r.finished} paid in full or proven`;
-  return [fair, r.repeats && `${r.repeats} repeat${r.repeats === 1 ? "" : "s"}`, r.overruled && `${r.overruled} overruled`].filter(Boolean).join(", ");
+  return [fair, r.repeats && `${r.repeats} called a repeat`, r.overruled && `${r.overruled} overruled`].filter(Boolean).join(", ");
 }

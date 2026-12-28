@@ -21,7 +21,7 @@ import { useAccount } from "../lib/account.ts";
 import { useAction } from "../lib/action.tsx";
 import { network, reader, useChain, useLoad, useNow } from "../lib/chain.ts";
 import { download, downloadReminder, loadCopy } from "../lib/drafts.ts";
-import { amount, clock, nextDeadline, plain, REASONS, SEVERITIES, short, when, whenExact } from "../lib/format.ts";
+import { amount, clock, nextDeadline, plain, REASONS, SEVERITIES, short, timeToReturn, when, whenExact } from "../lib/format.ts";
 import { holdsKeyOf, toHex, useVault } from "../lib/vault.ts";
 
 export function ReportPage({ id }: { id: number }) {
@@ -214,6 +214,7 @@ function Actions({ r, p, now, due, seal, isPublic }: {
   const owed = waiting.data ?? 0n;
   const filer = me === r.reporter;
   const loseBy = r.opens_at + p.policy.prove;
+  const returnBy = r.opens_at + timeToReturn(p.policy);
   if (!next && !canOpen && !teamTurn && !owed) return <section>{action.status}</section>;
 
   return (
@@ -222,8 +223,8 @@ function Actions({ r, p, now, due, seal, isPublic }: {
       {mustOpen && !due && <p><strong>Decided</strong><br /><span className="muted">Nothing more happens until the deadline.</span></p>}
       {filer && !r.opened_at && !due && (
         <div>
-          <p>Come back between {when(r.opens_at)} and {when(loseBy)}. If nobody has recorded the opening by then, you can lose the bounty and your deposit.</p>
-          <button className="button small quiet" onClick={() => downloadReminder(r.id, r.opens_at, loseBy)}>Add to calendar</button>
+          <p>Come back between {when(r.opens_at)} and {when(returnBy)}, to record the opening if nobody has and to appeal if you disagree. If you miss it, you can lose the bounty and your deposit.</p>
+          <button className="button small quiet" onClick={() => downloadReminder(r.id, r.opens_at, returnBy)}>Add to calendar</button>
         </div>
       )}
       {late && !(mustOpen && canOpen) && (

@@ -100,6 +100,11 @@ export const STATUS: Record<Status, { label: string; tone: "wait" | "good" | "ba
   [Status.Unreviewed]: { label: "Appeal not answered", tone: "bad" },
 };
 
+/** How long after the deadline a researcher can wait. Someone else may open the
+ *  report at once, and from then on the time to appeal is running. */
+export const timeToReturn = ({ prove, appeal, reviewer }: Program["policy"]) =>
+  reviewer && appeal < prove ? appeal : prove;
+
 /** The next thing `settle` would enforce, and from when. */
 export function nextDeadline(r: Report, p: Program): { at: number; what: string } | null {
   const grace = Number(p.policy.prove);
