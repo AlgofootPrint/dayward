@@ -8,6 +8,7 @@ import {
   resumeTestAccount,
   useAccount,
 } from "../lib/account.ts";
+import { markSeen, turnOff, turnOn, useAlerts } from "../lib/alerts.ts";
 import { network, useChain, useLoad } from "../lib/chain.ts";
 import { amount, short } from "../lib/format.ts";
 import { usePath } from "../lib/router.ts";
@@ -55,6 +56,7 @@ export function Shell({ title, children }: { title: string; children: ReactNode 
 
 function AccountMenu() {
   const account = useAccount();
+  const { unread } = useAlerts();
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -76,6 +78,7 @@ function AccountMenu() {
     <div className="account" ref={box}>
       <button className="button small quiet" aria-expanded={open} onClick={() => setOpen(!open)}>
         {account ? <span className="mono">{short(account.signer.address)}</span> : "Connect"}
+        {unread.length > 0 && <span className="count">{unread.length}<span className="unseen"> unread</span></span>}
       </button>
       {open && (
         <div className="popover">
@@ -95,8 +98,36 @@ function Connected({ onDone }: { onDone: () => void }) {
       <p className="muted">{account.kind === "test" ? "Test account, kept in this browser" : "Wallet"}</p>
       <p className="big-number">{data === undefined ? "…" : amount(data)}</p>
       <p className="mono wrap">{address}</p>
+      <Alerts key={address} />
       <button className="button small quiet" onClick={() => { disconnect(); onDone(); }}>Disconnect</button>
     </>
+  );
+}
+
+/** Things to do, and news since the last look. Opening the menu marks it as read. */
+function Alerts() {
+  const { me, alerts, unread, on } = useAlerts();
+  const [fresh] = useState(() => new Set(unread.map((a) => a.key)));
+  const [error, setError] = useState<string | null>(null);
+  const shown = alerts.filter((a) => a.until || fresh.has(a.key)).slice(0, 6);
+  const waiting = unread.map((a) => a.key).join();
+  useEffect(() => {
+    if (me && waiting) markSeen(me, alerts);
+  }, [me, waiting]);
+  return (
+    <div className="alerts">
+      <h2>What needs you</h2>
+      {shown.length ? (
+        <ul>{shown.map((a) => <li key={a.key}><a href={a.href}>{a.text}</a></li>)}</ul>
+      ) : <p className="muted">Nothing right now.</p>}
+      <button className="link" onClick={() => {
+        setError(null);
+        if (on) turnOff();
+        else turnOn(me!, alerts).catch((e: Error) => setError(e.message));
+      }}>{on ? "Turn off browser alerts" : "Turn on browser alerts"}</button>
+      <p className="hint">Alerts work while Dayward is open in a tab and this account is connected.</p>
+      {error && <p className="bad" role="alert">{error}</p>}
+    </div>
   );
 }
 

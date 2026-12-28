@@ -223,6 +223,12 @@ table.plain { width: 100%; border-collapse: collapse; }
 .facts dt, .summary dt { color: var(--soft); }
 .facts dd { font: 680 1.5rem/1.2 var(--font-display); }
 
+.count { display: inline-grid; place-items: center; min-width: 1.35rem; height: 1.35rem; padding: 0 .35rem; margin-left: .5rem; border-radius: 1rem; background: #b3350b; color: #fff; font-size: .78rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.alerts { display: grid; gap: .6rem; padding-block: 1rem; border-block: 1px solid var(--line); }
+.alerts h2 { font-size: 1.05rem; margin: 0; }
+.alerts ul { display: grid; gap: .6rem; margin: 0; padding: 0; list-style: none; max-height: 40vh; overflow: auto; }
+.alerts .link { justify-self: start; }
+.teammate :is(p, .actions) { margin-top: .75rem; }
 .panel, .summary { background: var(--raised); border: 1px solid var(--line); border-radius: 1rem; padding: clamp(1.25rem, 2vw, 1.75rem); }
 .vault { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem 2rem; padding-top: 1.25rem; border-top: 1px solid var(--line); }
 .notice { display: grid; gap: 0.75rem; justify-items: start; padding: 0.9rem 1.1rem; border: 1px solid currentColor; border-radius: 0.625rem; }

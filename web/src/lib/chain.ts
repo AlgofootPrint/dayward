@@ -41,12 +41,15 @@ export async function refreshAfterWrite(): Promise<void> {
   await refresh();
 }
 
+/** Set when browser alerts are on: then a hidden tab keeps reading, but less often. */
+export const background = { on: false };
+
 export function useChainPolling() {
   useEffect(() => {
     let timer = 0;
     const poll = async () => {
-      if (!document.hidden) await refresh();
-      timer = setTimeout(poll, store.get().error ? 2500 : 9000);
+      if (!document.hidden || background.on) await refresh();
+      timer = setTimeout(poll, document.hidden ? 30_000 : store.get().error ? 2500 : 9000);
     };
     void poll();
     return () => clearTimeout(timer);

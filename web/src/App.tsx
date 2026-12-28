@@ -1,4 +1,5 @@
 import { Component, useEffect, useRef, type ReactNode } from "react";
+import { useAnnouncements } from "./lib/alerts.ts";
 import { useChainPolling } from "./lib/chain.ts";
 import { onLinkClick, usePath } from "./lib/router.ts";
 import { FileReport } from "./pages/FileReport.tsx";
@@ -37,9 +38,10 @@ function NotFound() {
 
 export function App() {
   useChainPolling();
+  const unread = useAnnouncements();
   const path = usePath();
   const { title, page } = route(path);
-  useEffect(() => void (document.title = `${title} · Dayward`), [title]);
+  useEffect(() => void (document.title = `${unread ? `(${unread}) ` : ""}${title} · Dayward`), [title, unread]);
   // A new page replaces the link that was focused, so move focus to the content.
   const shown = useRef(path);
   useEffect(() => {
