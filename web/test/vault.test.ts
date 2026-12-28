@@ -85,3 +85,40 @@ test("a wrong or damaged backup changes nothing", async () => {
   await assert.rejects(vault.importVault(backup({ ...good, program: 4 }), p), /different program/);
   assert.equal(storage.getItem(at(3)), before);
 });
+
+test("a reader file reads, but does not replace or endanger the team's own copy", async () => {
+  const p = programWith(vault.prepareKey().public);
+  vault.claimPending(p);
+  storage.setItem(at(3), JSON.stringify({ ...saved(3), findings: [{ ...finding("A"), log: 0 }] }));
+  const full = { ...saved(3), contract: network.contractId };
+  const reader = { ...full, findings: [], reader: true };
+
+  // On the team's own browser it changes nothing, and the key cannot be thrown away.
+  await vault.importVault(backup(reader), p);
+  assert.equal(saved(3).reader, undefined);
+  assert.equal(saved(3).findings.length, 1);
+  vault.forgetReader(3);
+  assert.ok(storage.getItem(at(3)));
+
+  // On a teammate's browser it can be removed, or replaced by the full backup.
+  storage.removeItem(at(3));
+  await vault.importVault(backup(reader), p);
+  assert.equal(saved(3).reader, true);
+  await vault.importVault(backup(full), p);
+  assert.equal(saved(3).reader, undefined);
+  storage.removeItem(at(3));
+  await vault.importVault(backup(reader), p);
+  vault.forgetReader(3);
+  assert.equal(storage.getItem(at(3)), null);
+});
+
+test("a key still waiting to be claimed is kept as the team's own", async () => {
+  const p = programWith(vault.prepareKey().public);
+  vault.claimPending(p);
+  const secret = saved(3).teamSecret;
+  const own = `dayward:pending-key:${network.contractId}:${vault.toHex(p.box_key)}`;
+  storage.setItem(at(3), JSON.stringify({ program: 3, teamSecret: secret, findings: [], reader: true }));
+  storage.setItem(own, secret);
+  vault.claimPending(p);
+  assert.equal(saved(3).reader, undefined);
+});

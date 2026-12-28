@@ -6,7 +6,7 @@ import { useAccount } from "../lib/account.ts";
 import { useAction } from "../lib/action.tsx";
 import { reader, useChain, useLoad, useNow } from "../lib/chain.ts";
 import { amount, exactAmount, parseAmount, SEVERITIES, short, span, when } from "../lib/format.ts";
-import { claimPending, exportVault, importVault, prepareFindings, toHex, useVault } from "../lib/vault.ts";
+import { claimPending, exportReader, exportVault, forgetReader, importVault, prepareFindings, toHex, useVault } from "../lib/vault.ts";
 
 export function ProgramPage({ id }: { id: number }) {
   const { programs, reports, loaded } = useChain();
@@ -38,7 +38,7 @@ export function ProgramPage({ id }: { id: number }) {
         <div><dt>Reports become public after</dt><dd>{span(policy.window)}</dd></div>
       </dl>
       {account && account.signer.address === policy.reviewer && !p.reviewer_agreed && <Agree program={p} />}
-      {own && <TeamTools program={p} />}
+      {own ? <TeamTools program={p} /> : <Teammate program={p} />}
       <Record program={p} reports={reports} now={now} />
       <Reviewer program={p} />
       {account?.signer.address === policy.reviewer && <Appeals reports={reports.filter((r) => r.program === p.id && r.status === Status.Appealed)} />}
@@ -126,13 +126,47 @@ function Agree({ program: p }: { program: Program }) {
   );
 }
 
+type Action = ReturnType<typeof useAction>;
+
+function LoadKey({ program: p, action, label, done }: { program: Program; action: Action; label: string; done: string }) {
+  const file = useRef<HTMLInputElement>(null);
+  return (
+    <>
+      <input ref={file} type="file" accept="application/json" hidden aria-label={label} onChange={(e) => {
+        const chosen = e.target.files?.[0];
+        e.target.value = "";
+        if (chosen) void action.run("Loading", done, () => importVault(chosen, p));
+      }} />
+      <button className="button small quiet" disabled={action.busy} onClick={() => file.current?.click()}>{label}</button>
+    </>
+  );
+}
+
+/** For people on the team who do not hold the account that owns the program. */
+function Teammate({ program: p }: { program: Program }) {
+  const vault = useVault(p.id);
+  const action = useAction();
+  return (
+    <details className="teammate" open={vault?.reader}>
+      <summary>On this team?</summary>
+      <p>{vault
+        ? "This browser can read reports sent to this program before they are public. Open one below."
+        : "Load the reader file your team gave you to read reports before they are public. It stays in this browser."}</p>
+      <div className="actions">
+        {!vault && <LoadKey program={p} action={action} label="Load a reader file" done="Loaded. You can read this program's reports now." />}
+        {vault?.reader && <button className="button small quiet" onClick={() => forgetReader(p.id)}>Remove it from this browser</button>}
+      </div>
+      {action.status}
+    </details>
+  );
+}
+
 function TeamTools({ program: p }: { program: Program }) {
   const { client } = useAccount()!;
   const vault = useVault(p.id);
   const action = useAction();
   const [text, setText] = useState("");
   const [sum, setSum] = useState("");
-  const file = useRef<HTMLInputElement>(null);
   const texts = text.split(/\n\s*\n/).map((t) => t.trim()).filter(Boolean);
 
   const log = (e: React.FormEvent) => {
@@ -179,20 +213,23 @@ function TeamTools({ program: p }: { program: Program }) {
       {action.status}
       <div className="vault">
         <p>
-          {vault
+          {vault?.reader
+            ? "This browser holds a reader file: it can read reports but has none of your logged findings. Load the full backup to prove duplicates."
+            : vault
             ? `This browser holds the key that reads your reports, and ${vault.findings.length} logged finding${vault.findings.length === 1 ? "" : "s"}. If you lose them, you cannot read reports early or prove a duplicate.`
             : "This browser does not hold this program's private key. Load the backup file to read reports and prove duplicates."}
         </p>
-        <input ref={file} type="file" accept="application/json" hidden onChange={(e) => {
-          const chosen = e.target.files?.[0];
-          e.target.value = "";
-          if (chosen) void action.run("Loading", "Backup loaded.", () => importVault(chosen, p));
-        }} />
         <div className="actions">
-          {vault && <button className="button small quiet" onClick={() => exportVault(vault)}>Save a private backup</button>}
-          <button className="button small quiet" onClick={() => file.current?.click()}>Load a backup</button>
+          {vault && !vault.reader && <button className="button small quiet" onClick={() => exportVault(vault)}>Save a private backup</button>}
+          <LoadKey program={p} action={action} label="Load a backup" done="Backup loaded." />
         </div>
       </div>
+      {vault && (
+        <div className="vault">
+          <p>Teammates can read reports with a reader file. They cannot pay, refuse or see your logged findings. Anyone who has the file can read every report to this program, and you cannot take it back.</p>
+          <button className="button small quiet" onClick={() => exportReader(vault)}>Save a reader file</button>
+        </div>
+      )}
     </section>
   );
 }

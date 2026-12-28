@@ -17,6 +17,8 @@ export interface Vault {
   program: number;
   teamSecret: string;
   findings: Finding[];
+  /** Came from a reader file: it reads reports, but holds none of the team's findings. */
+  reader?: boolean;
 }
 
 const PREFIX = `dayward:vault:${network.contractId}:`;
@@ -53,6 +55,19 @@ export function exportVault(vault: Vault) {
   download(`dayward-program-${vault.program}-private.json`, "application/json", text);
 }
 
+/** For teammates who only read. Leaves out the findings, which may be unfixed bugs. */
+export function exportReader(vault: Vault) {
+  const text = JSON.stringify({ contract: network.contractId, program: vault.program, teamSecret: vault.teamSecret, findings: [], reader: true }, null, 2);
+  download(`dayward-program-${vault.program}-reader.json`, "application/json", text);
+}
+
+/** Never removes a team's own key, which may be the only copy. */
+export function forgetReader(program: number) {
+  if (!readAll()[program]?.reader) return;
+  localStorage.removeItem(PREFIX + program);
+  store.set(readAll());
+}
+
 export const holdsKeyOf = (vault: Vault, p: Program) =>
   bytesToHex(teamPublicKey(hexToBytes(vault.teamSecret))) === bytesToHex(p.box_key);
 
@@ -69,9 +84,13 @@ export async function importVault(file: File, p: Program): Promise<void> {
   if (data.program !== p.id || data.contract !== network.contractId || !holdsKeyOf(data, p)) {
     throw new Error("That backup belongs to a different program.");
   }
-  const mine = readAll()[p.id]?.findings ?? [];
+  const here = readAll()[p.id];
+  const mine = here?.findings ?? [];
   const known = new Set(mine.map((f) => f.leaf));
-  saveVault({ program: p.id, teamSecret: data.teamSecret, findings: [...mine, ...data.findings.filter((f) => !known.has(f.leaf))] });
+  const findings = [...mine, ...data.findings.filter((f) => !known.has(f.leaf))];
+  // A reader file must not make a full copy look like one that can be thrown away.
+  const reader = data.reader === true && (!here || here.reader === true);
+  saveVault({ program: p.id, teamSecret: data.teamSecret, findings, ...(reader && { reader }) });
 }
 
 // ---- Written down before sending -------------------------------------------
@@ -96,7 +115,8 @@ export function claimPending(p: Program, logs: LogEntry[] = []) {
   const keyEntry = PENDING_KEY + bytesToHex(p.box_key);
   const secret = localStorage.getItem(keyEntry);
   if (secret) {
-    if (!readAll()[p.id]) saveVault({ program: p.id, teamSecret: secret, findings: [] });
+    const here = readAll()[p.id];
+    if (!here || here.reader) saveVault({ program: p.id, teamSecret: secret, findings: here?.findings ?? [] });
     localStorage.removeItem(keyEntry);
   }
   logs.forEach((entry, log) => {
